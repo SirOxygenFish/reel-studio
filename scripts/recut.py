@@ -1,7 +1,8 @@
-"""reel-tool recut <job> [--drop A-B ...] [--in K T] [--out K T] [--tail T] [--delete K] [--move K POS] [--fix "IDX=word" ...] [--fix "OLD=NEW" ...]
+"""reel-tool recut <job> [--drop A-B ...] [--in K T] [--out K T] [--fade K in|out MS] [--tail T] [--delete K] [--move K POS] [--fix "IDX=word" ...] [--fix "OLD=NEW" ...]
 
 Edit the cut without ever touching subtitles by hand. Times of --drop are REEL seconds (as in transcript.txt); --in/--out set
-piece K's source in/out point (see `reel-tool recut <job>` with no options for the table of pieces). Everything derived
+piece K's source in/out point (see `reel-tool recut <job>` with no options for the table of pieces); --fade gives one cut its
+own short fade in milliseconds (3-60; default 20 in, 30 out), e.g. where a join can only sit right next to a word. Everything derived
 (words.json, cuts.json, transcript.txt, the stutter audio) is rebuilt, and old render products are invalidated.
 """
 import json, re, sys
@@ -40,7 +41,13 @@ def main(argv):
             a, b = map(float, argv[i + 1].split("-")); drop_range(cut, a, b); changed = True; i += 2
         elif k in ("--in", "--out"):
             n, t = int(argv[i + 1]), float(argv[i + 2]); cut["pieces"][n]["a" if k == "--in" else "b"] = t
+            for x in (("fade_in", "soft_in") if k == "--in" else ("fade_out", "soft_out")):
+                cut["pieces"][n].pop(x, None)                 # a moved edge loses the fade made for the old point
             p = cut["pieces"][n]; p["words"] = [w for w in p["words"] if p["a"] <= (w[0] + w[1]) / 2 <= p["b"]]; changed = True; i += 3
+        elif k == "--fade":
+            n, side, ms = int(argv[i + 1]), argv[i + 2], float(argv[i + 3])
+            side in ("in", "out") or C.fail("--fade K in|out MS")
+            cut["pieces"][n]["fade_" + side] = round(min(max(ms, 3), 60) / 1000, 4); changed = True; i += 4
         elif k == "--tail":
             cut["pieces"][-1]["b"] = cut["pieces"][-1]["b"] + float(argv[i + 1]); changed = True; i += 2
         elif k == "--move":

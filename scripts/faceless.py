@@ -35,7 +35,7 @@ def main(argv):
         Path("_raw.wav").unlink(missing_ok=True); Path("_list.txt").unlink(missing_ok=True)
     S = C.load_json("storyboard.json")
     S.update({"theme": S.get("theme") or B["theme"], "words": "words.json", "voice": "voice.wav", "subs": "subs.ass"})
-    S.setdefault("sfx", True)
+    S.setdefault("sfx", True); S.setdefault("camera", C.camera())
     import hybrid_paths
     S["extra_js"] = hybrid_paths.library_js(S.get("scenes", []))
     C.save_json("storyboard.json", S)

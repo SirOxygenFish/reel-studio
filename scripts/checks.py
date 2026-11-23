@@ -67,7 +67,7 @@ def face_landmarks(frame_bgr, det):
 def locate(job, cut):
     """per piece: eye line and mouth centre in 1080x1920 piece coordinates, from the YuNet landmarks"""
     import cv2
-    det = cv2.FaceDetectorYN.create(str(C.ENVD / "models" / "face_detection_yunet_2023mar.onnx"), "", (540, 960), 0.6)
+    det = cv2.FaceDetectorYN.create(C.yunet(), "", (540, 960), 0.6)
     out = []
     for k, p in enumerate(cut["pieces"]):
         f = piece_file(job, p)
@@ -88,9 +88,11 @@ def locate(job, cut):
 
 
 def piece_file(job, p):
-    import hashlib
-    f = ((C.load_json(job / "job.json", {}) or {}).get("stab") or {}).get(p["file"], p["file"])
-    return job / "pieces" / ("p_" + hashlib.sha1(f"{f}|{p['a']}|{p['b']}|2".encode("utf-8")).hexdigest()[:12] + ".mkv")
+    """the piece `reel-tool pieces` / render built (same cache key: quality, HDR engine, fades, mutes)"""
+    import render
+    J = C.load_json(job / "job.json", {}) or {}
+    f = (J.get("stab") or {}).get(p["file"], p["file"]); info = next((x for x in J.get("info", []) if x["file"] == p["file"]), {})
+    return render.piece_path(job, f, p["a"], p["b"], info, C.quality(), p)
 
 
 def tile(paths_labels, cols, cw, ch, out):

@@ -56,8 +56,8 @@ def main(argv):
     r = subprocess.run([C.node(), "--version"], capture_output=True, text=True)
     ver = r.stdout.strip(); okn = r.returncode == 0 and int(ver.lstrip("v").split(".")[0]) >= 22
     row("Node.js", okn, ver or "not found", SETUP)
-    ch = [p for p in (C.ENVD / "chrome").glob("chs-*/*/chrome-headless-shell*") if p.suffix in ("", ".exe")]
-    row("chrome-headless-shell", bool(ch), ch[0].parent.parent.name if ch else "not found", SETUP)
+    ch = ([Path(C.chrome())] if C.chrome() else []) or [p for p in (C.ENVD / "chrome").glob("chs-*/*/chrome-headless-shell*") if p.suffix in ("", ".exe")]
+    row("chrome-headless-shell", bool(ch), (str(ch[0]) if C.chrome() else ch[0].parent.parent.name) if ch else "not found", SETUP)
     if ch and OS == "linux":
         cl = chrome_libs(ch[0])
         row("browser libraries", not cl or not cl[0], "all present" if not cl or not cl[0] else "missing " + ", ".join(cl[0][:6]),
@@ -66,16 +66,30 @@ def main(argv):
         r = subprocess.run([sys.executable, "-c", f"import {mod}" if mod != "df" else "import sys,types\nb=types.ModuleType('torchaudio.backend');c=types.ModuleType('torchaudio.backend.common');c.AudioMetaData=object;b.common=c\nsys.modules.setdefault('torchaudio.backend',b);sys.modules.setdefault('torchaudio.backend.common',c)\nimport df.enhance"],
                            capture_output=True, text=True, env=C.run_env())
         row("python " + mod, r.returncode == 0, "" if r.returncode == 0 else r.stderr.strip().splitlines()[-1][:120], SETUP)
+    if C.IS_APPLE_SILICON:
+        r = subprocess.run([sys.executable, "-c", "import mlx_whisper"], capture_output=True, text=True, env=C.run_env())
+        row("python mlx_whisper (Apple GPU)", r.returncode == 0 or C.whisper_backend() == "faster",
+            "" if r.returncode == 0 else "not installed", "reel-tool setup --only whisper")
     row("voice model", (C.ENVD / "models" / "DeepFilterNet3").is_dir() and (C.ENVD / "models" / "bd.rnnn").exists(), "", SETUP)
-    row("speech model", C.whisper_ready(), C.config().get("whisper_model", "large-v3"), SETUP)
-    row("face model", (C.ENVD / "models" / "face_detection_yunet_2023mar.onnx").exists(), "", SETUP)
-    fonts = list((C.ENVD / "fonts" / "node_modules" / "@fontsource").glob("*"))
+    row("speech model", C.whisper_ready(), C.config().get("whisper_model", "large-v3") + f" ({'MLX, Apple GPU' if C.whisper_backend() == 'mlx' else 'faster-whisper'})",
+        SETUP + ("   (reel-tool setup --only whisper)" if C.IS_APPLE_SILICON else ""))
+    row("face model", Path(C.yunet()).exists(), "", SETUP)
+    fonts = list((Path(C.path_cfg("font_modules") or C.ENVD / "fonts" / "node_modules") / "@fontsource").glob("*"))
     row("fonts", len(fonts) >= 2, ", ".join(f.name for f in fonts), SETUP)
     row("subtitle font", bool(C.sub_font()[1]), C.sub_font()[0], SETUP + "   (fonts stage)")
     if OS != "windows" and not shutil.which("curl"):
         row("curl", False, "not found", "sudo apt install -y curl" if OS == "linux" else "xcode-select --install")
     gpu = shutil.which("nvidia-smi") and subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
-    print("note  GPU:", gpu or "none: speech runs on the CPU, a 1 minute Reel takes about 5-10 minutes longer")
+    if C.whisper_backend() == "mlx":
+        print("note  GPU: Apple GPU (MLX Whisper)")
+    else:
+        print("note  GPU:", gpu or "none: speech runs on the CPU, a 1 minute Reel takes about 5-10 minutes longer")
+    pc = {k: v for k, v in (C.config().get("paths") or {}).items() if v}
+    print("paths:", {"ffmpeg": C.FF, "ffprobe": C.FP, "node": C.node(), "chrome": C.chrome() or "(setup's copy)", "yunet": C.yunet(),
+                     "subtitle font": C.sub_font()[1] or "none"})
+    for k, v in pc.items():
+        row(f"paths.{k}", bool(C.path_cfg(k)), str(v), f"the file does not exist: reel-tool config paths.{k} <path>  (or remove the key)")
+    print("note  camera:", C.camera(), "(reel-tool config camera calm|normal)")
     usage = shutil.disk_usage(C.DATA if C.DATA.exists() else Path.home())
     row("disk space", usage.free > 6 * 1024 ** 3, f"{usage.free / 1024 ** 3:.0f} GB free", "free some space: a job needs about 3-5 GB while it renders (reel-tool clean --all frees the render caches)")
     q = C.quality()

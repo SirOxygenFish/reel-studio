@@ -48,7 +48,7 @@ class EngineClip:
         os.makedirs(workdir, exist_ok=True)
         scenes = seg["scenes"]
         sb = {"theme": seg.get("theme", theme), "words": os.path.abspath(words), "size": [W, h], "t0": self.t0, "t1": self.t1,
-              "scenes": scenes, "noMark": True}
+              "scenes": scenes, "noMark": True, "camera": C.camera()}
         js = [os.path.abspath(p) for p in seg.get("extra_js", [])] + library_js(scenes)
         if js:
             sb["extra_js"] = js

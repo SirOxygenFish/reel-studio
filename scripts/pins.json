@@ -23,5 +23,8 @@
   "subtitle_fonts": [
     {"name": "Montserrat-Black.ttf", "url": "https://raw.githubusercontent.com/JulietaUla/Montserrat/555facfb2a18c72c3c0380f0d9c0f060453a9058/fonts/ttf/Montserrat-Black.ttf", "sha256": "ea67b37f8776eebea135cd1fe9adeaf6f9427683e8dc11ab8398b6be5f102c60"},
     {"name": "NotoSansSymbols2-Regular.ttf", "url": "https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/notosanssymbols2/NotoSansSymbols2-Regular.ttf", "sha256": "7d5fb73b7ca67a6798101741f5d280a3d016a56a197afcd4199dbb57b4b82a21"}
-  ]
+  ],
+  "inter": {"url": "https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip", "sha256": "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e",
+            "files": ["extras/ttf/Inter-Black.ttf", "extras/ttf/Inter-Bold.ttf", "extras/ttf/Inter-SemiBold.ttf", "extras/ttf/Inter-Regular.ttf", "LICENSE.txt"]},
+  "mlx_whisper": "mlx-whisper==0.4.3"
 }

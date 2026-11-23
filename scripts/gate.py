@@ -4,6 +4,8 @@ Writes gate.json with the hash of final.mp4, so a later change to the file voids
 Every check prints PASS or FAIL with what to do about a failure.
 """
 import hashlib, json, os, re, subprocess, sys
+
+import numpy as np
 from pathlib import Path
 
 import common as C
@@ -14,6 +16,7 @@ CLAIMS = [r"\bcures?\b", r"\bheals?\b", r"\btreats?\b", r"\bguarantee", r"\bmira
           r"\b\d[\d.,]*\s?(k|€|\$|£|usd|eur|pln|zł)\s*(a|per|/)\s*(day|week|month)", r"\bleczy\b", r"\buzdrawia", r"\bgwarant", r"\bcud(owny|ownie)?\b",
           r"\bлечит\b", r"\bизлеч", r"\bгарант", r"\bзаработ\w* \d", r"\bheilt\b", r"\bgarantiert\b", r"\bcura\b", r"\bgarantizad"]
 WANT = {"motion": 1.5, "anim_motion": 1.8, "still": 0.08, "lufs": (-14.6, -13.4), "tp": -0.9, "sim": 0.85}
+WANT_CALM = {"motion": 1.0, "anim_motion": 1.2}           # reel-tool config camera calm
 
 
 class Gate:
@@ -96,6 +99,10 @@ def main(argv):
     J = C.job_sync(job); V = C.load_json("visuals.json", {}) or {}; E = C.load_json("edit.json", {}) or {}
     fmt = "faceless" if Path("storyboard.json").exists() else J.get("format") or "hybrid"; skit = bool(J.get("skit")) or fmt == "skit"
     B = C.brand(J.get("brand")); G = Gate()
+    calm = C.camera() == "calm"
+    if calm:                                               # the calm camera moves less by design: lower motion targets
+        WANT.update({"motion": WANT_CALM["motion"], "anim_motion": WANT_CALM["anim_motion"]})
+        print(f"note  calm camera: motion target {WANT['motion']}, animation {WANT['anim_motion']}")
     if fmt == "faceless":                                  # the variety rules apply scene by scene: each scene is a "segment"
         sb, rep = C.load_json("storyboard.json", {}), C.load_json("report.json", {}) or {}
         st = rep.get("scenes") or []
@@ -213,6 +220,8 @@ def main(argv):
     G.add("stutter passes on the final", fin is not None and not fin["confirmed"], "failed to run: " + rc.stderr[-200:] if fin is None else f"{len(fin['confirmed'])} confirmed",
           "see stutter_final.json (times are final.mp4 seconds)")
     check_text(G, job)
+    if fmt != "faceless":
+        check_cut(G, job, J, V, E, B, hyb)
 
     # picture reviews
     M = C.load_json("reviews.json", {}) or {}
@@ -231,6 +240,50 @@ def main(argv):
                               "bespoke": (q.get("variety") or {}).get("bespoke_share")})
     print(f"\nGATE {'PASS' if ok else 'FAIL'}: {sum(r['ok'] for r in G.rows)}/{len(G.rows)} checks passed")
     sys.exit(0 if ok else 1)
+
+
+def check_cut(G, job, J, V, E, B, hyb):
+    """1.4.0: joins in room noise, mouth clicks, the word-by-word repeat pass, look-aways covered, title off the eyes"""
+    import audiocheck as AC
+    cut = C.load_json("cut.json") or {}
+    rows = AC.report(cut, quiet=True); bad = [r for r in rows if not r["ok"]]
+    G.add("joins in room noise", not bad, "; ".join(f"{r['at']} s ({r['end']} | {r['start']})" for r in bad[:3]) or f"all {len(rows)} joins",
+          f"reel-tool joins {job.name} --fix, then wordcheck, stutter, subs and render again")
+    left = [c for c in AC.scan_clicks(cut) if not c[4] and not any(m0 <= c[2] <= m1 for m0, m1 in cut["pieces"][c[0]].get("mutes", []))]
+    G.add("no mouth clicks in pauses", not left, "; ".join(f"{c[1]} s +{c[3]:.0f} dB" for c in left[:4]) or "none left (clicks on word onsets stay)",
+          f"reel-tool clicks {job.name} --mute, then render again")
+    rp = C.load_json("repeats.json"); st = Path("final.mp4").stat()
+    if not rp or rp.get("size") != st.st_size or abs(rp.get("mtime", 0) - st.st_mtime) > 1:
+        subprocess.run([sys.executable, str(Path(__file__).parent / "repeats.py"), str(job)], capture_output=True, text=True, encoding="utf-8",
+                       errors="replace", env=C.run_env())
+        rp = C.load_json("repeats.json")
+    G.add("no hidden restarts (word by word)", bool(rp) and not rp.get("repeats"),
+          "failed to run" if not rp else "; ".join(f"{h['at']} s \"{h['words']}\"" for h in rp["hits"] if not h["in_script"])[:200] or
+          f"{len(rp['hits'])} doubles, all in the script", f"see repeats.json: cut each REPEAT with reel-tool recut {job.name} --drop A-B")
+    gz = C.load_json("gaze.json"); M = C.load_json("reviews.json", {}) or {}
+    stale = gz is not None and Path("cut.json").stat().st_mtime > Path("gaze.json").stat().st_mtime + 1
+    if gz is None or stale:
+        G.add("look-aways covered", False, "not run" if gz is None else "older than the last recut", f"reel-tool pieces {job.name}, then reel-tool gaze {job.name}")
+        return
+    segs = (V.get("hybrid") or {}).get("segments", []) if hyb else []
+    open_ = [r for r in gz["away"] if not any(s["t0"] - 0.05 <= r[0] and r[1] <= s["t1"] + 0.05 for s in segs)]
+    ok = not open_ or M.get("gaze_at", 0) >= Path("gaze.json").stat().st_mtime
+    G.add("look-aways covered", ok, ("; ".join(f"{a:.1f}-{b:.1f} s {', '.join(w)}" for a, b, w in open_[:4]) or
+                                      f"{len(gz['away'])} look-aways, all under animation") + (f" (reviewed: {M.get('gaze')})" if open_ and ok else ""),
+          "cover each run with an animation segment (sentence boundaries), take another take, or name the words for re-recording and "
+          f"record it: reel-tool mark {job.name} gaze \"...\"")
+    if E.get("title"):
+        sub = B["subs"]; size = int(sub.get("title_size", 128)); top = int(E.get("title_margin") or sub.get("title_margin_v", 205))
+        h = int(len(E["title"]) * size * 1.15 + 2 * sub.get("title_outline", 8)); te = float(E.get("title_end", 7.0))
+        ey = [e for e in gz["eyes"] if e[0] < te and e[1] is not None]
+        hit = [e for e in ey if top - 30 <= e[1] <= top + h + 30]
+        if ey:
+            up = int(min(e[1] for e in ey) - 60 - h); down = int(max(e[3] for e in ey) + 40)
+            fix = (f"reel-tool subs {job.name} --title-margin {up} (above the eyes)" if up >= 120 else
+                   f"reel-tool subs {job.name} --title-margin {down} (on the chest, under the chin)" if down + h < 1240 else
+                   "shorten the title to one line, then place it above the eyes or under the chin")
+        G.add("title off the eyes", not hit, f"title {top}-{top + h} px, eyes at {int(np.median([e[1] for e in ey]))} px" if ey else "no face under the title",
+              fix if ey else "")
 
 
 def check_text(G, job):

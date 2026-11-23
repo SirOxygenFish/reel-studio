@@ -31,12 +31,17 @@ Whisper on a whole piece hides restarts ("Only, only that today" comes out once)
 - false alarm: words split in two by the fine pass; ignore.
 Repeat until 0 confirmed. The gate runs the same on the final.
 
+## Joins and clicks (every monologue)
+
+A join must be cut in the room's own noise: `reel-tool joins <job>` measures every join on the source audio, the level at the cut and at least 80 ms of room noise on both sides (room noise = the clip's own long pauses). `--fix` moves failing edges into room noise, at most 0.6 s and never across sound; where no such pause is in reach, the edge goes to the quietest point outside the word and gets its own short fade that ends before the word (a start) or begins after it (an end). One cut by hand: `reel-tool recut <job> --fade K in|out MS`. Then `reel-tool clicks <job> --mute`: isolated mouth clicks in pauses are silenced; a click right on a word onset stays.
+
 ## Eye contact (every kept piece)
 
 Viewers feel it when the speaker reads. `reel-tool sheets` makes `qf/eyes.jpg`: strips at eye height, 2.5 per second, time on each tile.
 - A blink is one frame. **Several frames in a row with lids half down = looking down.** That piece looked away.
 - If so: look for another take of that line with eyes on camera (`decisions.md` lists the dropped ones; `recut` can swap pieces with `--in`/`--out`). If there is none, keep the best one and name the exact words in the report as worth re-recording.
 - Animation segments can hide a weak stretch: use that when the sentence belongs in animation anyway.
+`reel-tool gaze <job>` measures the same with numbers on every frame (head turn, eyes off the lens, lids down, face gone) and lists the look-away runs in Reel seconds; the gate requires each one under animation, or reviewed with `reel-tool mark <job> gaze "..."`. Titles never sit on the eyes: the gate compares the title box with the eye line.
 Then `reel-tool mark <job> eyes "<what you saw>"`.
 
 ## Camera

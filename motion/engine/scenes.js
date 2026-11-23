@@ -91,7 +91,8 @@
     const tag = q(root, '.h-tag .tag'); if (tag) fitFont(tag, L.w * 0.96, 0, 110 * k);
     const t0 = p.at !== undefined ? api.T(p.at) : api.start + 0.1, tl = p.labelAt !== undefined ? api.T(p.labelAt) : t0 + 0.35;
     const bt = itemTimes(api, p.badges || [], 'x');
-    const shakes = (p.shake || []).map(r => api.T(r));
+    const calm = !!(window.CFG && window.CFG.theme && window.CFG.theme.motion && window.CFG.theme.motion.calm);
+    const shakes = calm ? [] : (p.shake || []).map(r => api.T(r));          // calm camera: never shake the hero
     return t => {
       api.tw(q(root, '.h-disc .a'), t, api.K.pop(t0 - 0.1, 0.55, { o: 0, s: 0.3 }));
       api.tw(q(root, '.h-ring .a'), t, api.K.pop(t0, 0.6, { o: 0, s: 0.6 }));

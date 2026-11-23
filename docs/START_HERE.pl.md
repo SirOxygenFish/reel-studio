@@ -9,7 +9,7 @@ Inne języki: [English](START_HERE.md) · [Русский](START_HERE.ru.md)
 - Planu Claude **Pro albo Max**.
 - Komputera z jednym z systemów:
   - Windows 10 lub 11 (64-bitowy)
-  - Mac z procesorem Apple (M1 lub nowszy). Mac z procesorem Intel się nie nada.
+  - Mac z procesorem Apple (M1 lub nowszy). Mac z procesorem Intel się nie nada. Rozpoznawanie mowy działa na układzie graficznym samego Maca.
   - Linux oparty na Ubuntu 22.04 lub 24.04 (na przykład Zorin OS albo Linux Mint)
 - Około **10 GB** wolnego miejsca i internetu przy pierwszej instalacji.
 - iPhone'a z aplikacją **Claude**, zalogowaną na to samo konto.
@@ -55,6 +55,8 @@ Strona wysyłania działa tylko w domu, w Twojej sieci Wi-Fi. Żeby korzystać z
 3. Napisz: **zmontuj** (i czego jeszcze sobie życzysz).
 4. Poczekaj, aż Claude napisze, że gotowe.
 5. Strona wysyłania: **Do galerii**. Rolka jest w Zdjęciach.
+
+Chcesz spokojniejszy obraz, zupełnie bez trzęsienia i prawie bez zbliżeń? Napisz raz **spokojna kamera od teraz**. **Zwykła kamera** przywraca poprzednie ustawienie.
 
 ## Ostateczność: zbuduj SaveReel ręcznie
 

@@ -51,6 +51,8 @@ function themeFile(name) {                                     // a brand profil
   return f;
 }
 const theme = JSON.parse(fs.readFileSync(themeFile(SB.theme), 'utf8'));
+// calm camera, a setting (reel-tool config camera calm), never the default: the storyboard's "camera" wins, then RS_CAMERA
+if ((SB.camera || process.env.RS_CAMERA || '').toLowerCase() === 'calm') theme.motion = Object.assign({}, theme.motion, { calm: true });
 const [W, H] = SB.size || [1080, 1920];
 let words = [], total = SB.t1 || 0;
 if (SB.words) {

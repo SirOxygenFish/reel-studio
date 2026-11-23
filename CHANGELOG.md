@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.4.0 (2026-11-23)
+
+Editing checks that catch what viewers hear and see, a calm camera setting, and Apple Silicon as a first-class platform.
+
+### Cutting and sound
+- **Join gate:** `reel-tool joins <job>` measures every join on the source audio: the cut must sit in the clip's own room noise (the 90th percentile of its long pauses), with at least 80 ms of it on both sides. `--fix` moves failing edges into room noise (up to 0.6 s, never across sound, never into a neighbouring piece); where none is in reach, the edge goes to the quietest point outside the word and gets its own short fade that ends before the word (or starts after it). The gate runs it on every Reel
+- **Per-cut fades:** a piece can carry its own `fade_in` / `fade_out`; `reel-tool recut <job> --fade K in|out MS` sets one by hand (3-60 ms; the defaults stay 20 / 30 ms)
+- **Mouth clicks:** `reel-tool clicks <job> [--mute]` finds isolated clicks and ticks in pauses and silences them at render; clicks on a word onset are listed and left alone. The gate fails on unmuted isolated clicks
+- **Word-by-word repeat pass:** `reel-tool repeats <job>` splits the finished audio at every pause (0.15 s, then 0.08 s) and transcribes each part alone, so a restart Whisper would merge ("we we can") is heard; every double is compared with the cut's own words. The gate runs it on the final file
+- **A stray sound:** `reel-tool sound <job> <s>` lists the sound effects and animation transitions at that moment first, then the joins, fades and clicks, and only then points at the speech. The render keeps `sfx_events.json` for this
+
+### Eyes
+- **Eye-contact tracker:** `reel-tool gaze <job>` measures every frame of the cut (head turn, eyes off the lens, lids down, face gone, against the speaker's own baseline) and lists the look-away runs. The gate requires each one under an animation segment, or reviewed (`reel-tool mark <job> gaze "..."`)
+- **Title off the eyes:** the gate compares the title box with the eye line while the title shows, and prints the `--title-margin` that puts it above the eyes or on the chest
+
+### Camera
+- **Calm camera, a setting:** `reel-tool config camera calm` (default `normal`): no shake, jitter or fast wobble anywhere in the engine, a soft nod instead of head jitter for talking figures, no kick on hard cuts, at most 2 punch zooms per segment, each a slow ease in and out. The motion gates go down to match (1.0, animation 1.2)
+
+### Apple Silicon, Windows, Linux
+- **MLX Whisper:** on Apple Silicon speech runs on the Apple GPU (mlx-whisper 0.4.3, the same large-v3 model in MLX form) behind the same interface, for analyze, vote, wordcheck, stutter and the gate. `whisper_backend` (`auto`, `mlx`, `faster`) picks it; Windows and Linux keep faster-whisper (CUDA or CPU). Setup installs it on Apple Silicon, also for existing installs (`reel-tool setup --only whisper`)
+- **Inter for Segoe UI:** on macOS and Linux, subtitles, stickers and text pops use Inter (OFL, 4.1, pinned by SHA-256) where Windows uses Segoe UI, weight for weight; existing installs fetch it at the next setup
+- **One paths config:** `paths.ffmpeg`, `ffprobe`, `node`, `chrome`, `yunet`, `fonts_dir`, `font_modules`, `subtitle_font` in the config point Reel Studio at tools you already have; `reel-tool doctor` prints every path in use and checks each one
+- **Trash:** anything Reel Studio removes goes to the Recycle Bin on Windows, the Finder Trash (`~/.Trash`) on macOS and the freedesktop Trash on Linux, never a permanent delete
+- `reel-tool selftest [clip]`: the checks above end to end on 10 s of a clip, in a temp folder
+
+### Fixed
+- PyAV is pinned below 17: PyAV 17+ breaks faster-whisper 1.2.1's audio decoding (fresh installs failed at the first analyze); setup repairs existing installs
+- `reel-tool sheets` (the eye and mouth sheets) looked for pieces under the 1.0 cache name since quality v2; render, `pieces` and the checks now share one cache key (which also covers a piece's fades and mutes)
+
 ## 1.3.4 (2026-11-17)
 
 Phone uploads go up as one streaming request per file again, the way they did before resumable uploads (iPhone Safari always got the answer to that). Only if that request breaks does the page go on in 16 MB pieces from the byte the computer already has; the .part file, the duplicate check and the upload log stay. Pieces are sent straight from the file again (1.3.3 read each one into memory first, which did not help on the iPhone). The upload log now says for every file whether it went up in one request or in pieces, with the speed, and which page version the phone runs; the page itself is never cached, and a tab left open on an older page reloads itself.

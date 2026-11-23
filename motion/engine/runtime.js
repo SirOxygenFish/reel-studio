@@ -4,6 +4,9 @@
 (function () {
   'use strict';
   const CFG = window.CFG, TH = CFG.theme, MO = TH.motion;
+  // calm camera (theme motion.calm, or reel-tool config camera calm): no shake / jitter / wobble anywhere, no kick on hard cuts,
+  // camera punches capped at motion.punchMax (default 2), each a gentle slow ease in + slow ease out (no snap back).
+  const CALM = !!MO.calm, PUNCH_MAX = MO.punchMax ?? 2, PUNCH_AMP = MO.punchAmp ?? 0.022;
   const W = CFG.W, H = CFG.H, FPS = CFG.fps;
 
   // ---------- math, easing, springs ----------
@@ -87,6 +90,7 @@
   };
   let idleEls = [];
   function idle(t) {
+    if (CALM) IDLE.wobble = (t, p, a) => ({ s: 1 + 0.008 * a * Math.sin(t * 1.4 + p), r: 0.8 * a * Math.sin(t * 1.1 + p) });   // slow sway, no jitter
     for (const [el, kinds, ph, amp0] of idleEls) {
       const amp = amp0 * (MO.idleAmp || 1);
       if (el.offsetParent === null && el.style.position !== 'fixed') continue;
@@ -181,7 +185,8 @@
     }
     const hd = root.querySelector('.phd'); if (!hd) return;
     let talking = talk.some(([a, b]) => t >= a && t <= b) ? 1 : 0;
-    const r = 2.2 * Math.sin(t * 1.7) + talking * 3.5 * Math.sin(t * 9.5), y = 4 * Math.sin(t * 2.1) + talking * 6 * Math.abs(Math.sin(t * 7.3));
+    if (CALM) talking *= 0.35;                                         // calm: a soft nod while talking, no head jitter
+    const r = 2.2 * Math.sin(t * 1.7) + talking * 3.5 * Math.sin(t * (CALM ? 4.2 : 9.5)), y = 4 * Math.sin(t * 2.1) + talking * 6 * Math.abs(Math.sin(t * (CALM ? 3.2 : 7.3)));
     hd.setAttribute('transform', `translate(0 ${y.toFixed(2)}) rotate(${r.toFixed(2)} 620 760)`);
     const pb = root.querySelector('.pb');
     if (pb) pb.setAttribute('transform', `${CFG.peeps.groups.Body} translate(0 ${(3 * Math.sin(t * 2.4)).toFixed(2)})`);
@@ -334,6 +339,7 @@
     // camera punches: storyboard "punch" refs + per-scene
     PUNCH.push(...(sb.punch || []).map(r => T(r)));
     SC.forEach(s => (s.spec.punch || []).forEach(r => PUNCH.push(T(r, s.start))));
+    if (CALM && PUNCH.length > PUNCH_MAX) PUNCH.splice(PUNCH_MAX);          // calm: only the first 1-2 asked-for punches
     // title
     if (sb.title) {
       const tl = document.getElementById('title');
@@ -360,6 +366,10 @@
     let z = lerp(cm.z0 ?? 1.0, cm.z1 ?? (MO.camZ || 1.055), E.io(u));   // slow push-in per scene (theme motion.camZ)
     let x = dir * 16 * Math.sin(u * Math.PI * 0.8) + 7 * Math.sin(t * 0.37), y = -10 * u + 6 * Math.cos(t * 0.29);
     let r = (cm.r ?? 0.5) * dir * (u - 0.5) * 2;
+    if (CALM) {                                                        // gentle: 0.7 s ease in, 1.6 s ease out, no spring, no kick on cuts
+      for (const p of PUNCH) { const a = t - p + 0.15; if (a >= 0 && a < 2.3) z += PUNCH_AMP * (a < 0.7 ? E.io(a / 0.7) : 1 - E.io((a - 0.7) / 1.6)); }
+      return { z, x, y, r };
+    }
     for (const p of PUNCH) { const a = t - p; if (a >= 0 && a < 0.6) z += 0.05 * (1 - E.spring(a / 0.6)) * (a < 0.06 ? a / 0.06 : 1) * 1; }
     if (s.tin && s.tin.type === 'cut') { const a = t - s.start; if (a >= 0 && a < 0.4) z += 0.08 * (1 - E.spring(a / 0.4)); }
     return { z, x, y, r };

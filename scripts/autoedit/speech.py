@@ -162,6 +162,15 @@ def _runtime_helpers() -> tuple:
 _DLLS_ADDED = False
 
 
+def _backend() -> str:
+    """'mlx' or 'faster' (common.whisper_backend: config whisper_backend, RS_WHISPER_BACKEND)"""
+    try:
+        import common
+        return common.whisper_backend()
+    except Exception:  # noqa: BLE001
+        return "faster"
+
+
 def _finite(x, default: float) -> float:
     try:
         v = float(x)
@@ -258,6 +267,9 @@ class WhisperSession:
         return False
 
     def _build(self, device: str, compute: str):
+        if device == "mlx":                                      # Apple Silicon: MLX Whisper on the Apple GPU
+            from autoedit.mlx_backend import MLXWhisperModel  # noqa: PLC0415
+            return MLXWhisperModel(self.model_name)
         from faster_whisper import WhisperModel  # noqa: PLC0415 - heavy, only when used
         return WhisperModel(self.model_name, device=device, compute_type=compute,
                             cpu_threads=self.cpu_threads)
@@ -265,6 +277,15 @@ class WhisperSession:
     def load(self) -> "WhisperSession":
         if self._model is not None:
             return self
+        t0 = time.monotonic()
+        if self.want_device in ("auto", "mlx") and _backend() == "mlx":
+            try:
+                self._model = self._build("mlx", "float16")
+                self.device, self.compute = "mlx", "float16"
+                print(f"[speech] Whisper {self.model_name} on the Apple GPU (MLX) loaded in {time.monotonic() - t0:.1f}s", flush=True)
+                return self
+            except Exception as exc:  # noqa: BLE001
+                print(f"[speech] MLX failed ({str(exc)[:160]}); using faster-whisper", flush=True)
         resolve, self._markers = _runtime_helpers()
         device, compute = resolve(self.want_device, self.want_compute)
         if device != "cpu" and _gpu_hidden():

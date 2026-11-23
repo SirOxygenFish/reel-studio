@@ -16,6 +16,7 @@ PROJECT = Path(os.environ.get("RS_PROJECT") or os.getcwd())    # where the user 
 MOTION = ROOT / "motion"
 IS_WIN = platform.system() == "Windows"
 IS_MAC = sys.platform == "darwin"
+IS_APPLE_SILICON = IS_MAC and platform.machine() == "arm64"
 EXE = ".exe" if IS_WIN else ""
 
 VIDEO_EXT = {".mov", ".mp4", ".m4v", ".mkv", ".webm", ".avi", ".3gp", ".mts", ".m2ts", ".hevc"}
@@ -60,6 +61,10 @@ DEFAULT_CONFIG = {
     "cache_keep": 5,                    # render caches of the newest N finished jobs stay
     "cache_days": 14,                   # ...and of any job delivered in the last N days
     "quality": "v2",                    # v2 = 4K lossless intermediate, BT.709, CRF 16 final; v1 = the 1.0 path (smaller, faster)
+    "camera": "normal",                 # normal | calm (no shake or jitter anywhere, at most 1-2 gentle punch zooms per Reel)
+    "whisper_backend": "auto",          # auto = MLX on the Apple GPU (Apple Silicon), else faster-whisper | mlx | faster
+    "paths": {},                        # ONE place for tool paths, all optional: ffmpeg, ffprobe, node, chrome, yunet, fonts_dir (TTFs),
+                                        # font_modules (node_modules with @fontsource), subtitle_font (one TTF)
 }
 
 # the house subtitle look: white heavy sans, black outline, active word lemon yellow
@@ -175,7 +180,8 @@ def videos_dir() -> Path:
 
 
 def trash(path) -> bool:
-    """move a file or folder we made to the Recycle Bin / Trash instead of deleting it; False if it could not be moved"""
+    """move a file or folder we made to the Recycle Bin (Windows), ~/.Trash (macOS) or the freedesktop Trash (Linux) instead of
+    deleting it; False if it could not be moved. Never a permanent delete."""
     p = Path(path)
     if not (p.exists() or p.is_symlink()):
         return True
@@ -186,10 +192,10 @@ def trash(path) -> bool:
                   f"{kind}($env:RS_TRASH, 'OnlyErrorDialogs', 'SendToRecycleBin')")
             subprocess.run(["powershell", "-NoProfile", "-Command", ps], env=dict(os.environ, RS_TRASH=str(p)), capture_output=True, timeout=60)
         elif IS_MAC:
-            dst = Path.home() / ".Trash" / p.name
-            n = 2
-            while dst.exists():
-                dst = Path.home() / ".Trash" / f"{p.stem} {n}{p.suffix}"; n += 1
+            tr = Path.home() / ".Trash"; tr.mkdir(exist_ok=True)
+            dst, n = tr / p.name, 2
+            while dst.exists() or dst.is_symlink():
+                dst = tr / f"{p.stem} {n}{p.suffix}"; n += 1
             shutil.move(str(p), str(dst))
         elif shutil.which("gio") and subprocess.run(["gio", "trash", str(p)], capture_output=True, timeout=30).returncode == 0:
             pass
@@ -235,10 +241,21 @@ def libraries() -> list:
 
 
 # ---------- tools ----------
+# Every external path comes from ONE place: the "paths" section of config.json (reel-tool config paths.ffmpeg /opt/x/ffmpeg),
+# then an RS_* environment variable, then the copy setup installed in the data dir, then PATH. `reel-tool doctor` prints them all.
+def path_cfg(key) -> str:
+    """paths.<key> from the config ('~' expanded), '' when unset or missing on disk"""
+    try:
+        v = (config().get("paths") or {}).get(key)
+    except Exception:
+        v = None
+    v = os.path.expanduser(str(v)) if v else ""
+    return v if v and Path(v).exists() else ""
+
+
 def tool(name) -> str:
-    """ffmpeg/ffprobe: the copy from setup, RS_* override, else PATH (old builds on PATH are rejected by doctor)"""
-    v = os.environ.get("RS_" + name.upper())
-    for c in (v, ENVD / "ffmpeg" / "bin" / (name + EXE)):
+    """ffmpeg/ffprobe: paths config, RS_* override, the copy from setup, else PATH (old builds on PATH are rejected by doctor)"""
+    for c in (path_cfg(name), os.environ.get("RS_" + name.upper()), ENVD / "ffmpeg" / "bin" / (name + EXE)):
         if c and Path(c).exists():
             return str(c)
     return shutil.which(name) or name
@@ -247,24 +264,75 @@ def tool(name) -> str:
 FF, FP = tool("ffmpeg"), tool("ffprobe")
 
 
-def whisper_ready(model=None) -> bool:
-    """the Whisper model files are in the data dir (setup stage "whisper")"""
+def yunet() -> str:
+    """the YuNet face model (OpenCV zoo, MIT)"""
+    return path_cfg("yunet") or str(ENVD / "models" / "face_detection_yunet_2023mar.onnx")
+
+
+def chrome() -> str:
+    """chrome-headless-shell for the motion engine: paths.chrome or RS_CHROME, else '' (the engine finds setup's copy)"""
+    return path_cfg("chrome") or os.environ.get("RS_CHROME", "")
+
+
+# MLX builds of the Whisper models (Apple GPU). Any other "whisper_model" value is used as an MLX repo name as it is.
+MLX_REPOS = {"large-v3": "mlx-community/whisper-large-v3-mlx", "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
+             "turbo": "mlx-community/whisper-large-v3-turbo", "large-v2": "mlx-community/whisper-large-v2-mlx",
+             "medium": "mlx-community/whisper-medium-mlx", "small": "mlx-community/whisper-small-mlx", "base": "mlx-community/whisper-base-mlx"}
+
+
+def mlx_repo(model=None) -> str:
     model = model or config().get("whisper_model", "large-v3")
-    snap = Path(os.environ["HF_HOME"]) / "hub" / f"models--Systran--faster-whisper-{model}" / "snapshots"
+    return MLX_REPOS.get(model, model if "/" in model else f"mlx-community/whisper-{model}-mlx")
+
+
+def whisper_backend() -> str:
+    """'mlx' (Apple GPU) or 'faster' (faster-whisper: CUDA or CPU). Config whisper_backend / RS_WHISPER_BACKEND: auto | mlx | faster"""
+    want = (os.environ.get("RS_WHISPER_BACKEND") or str(config().get("whisper_backend") or "auto")).strip().lower()
+    if want in ("faster", "faster-whisper", "ctranslate2"):
+        return "faster"
+    if want == "mlx" or (want == "auto" and IS_APPLE_SILICON):
+        import importlib.util
+        if importlib.util.find_spec("mlx_whisper") is not None:
+            return "mlx"
+    return "faster"
+
+
+def whisper_ready(model=None) -> bool:
+    """the Whisper model files are in the data dir (setup stage "whisper"), for the backend this computer uses"""
+    model = model or config().get("whisper_model", "large-v3")
+    hub = Path(os.environ["HF_HOME"]) / "hub"
+    if whisper_backend() == "mlx":
+        snap = hub / ("models--" + mlx_repo(model).replace("/", "--")) / "snapshots"
+        return any(snap.glob("*/weights.*")) or any(snap.glob("*/*.safetensors")) or any(snap.glob("*/*.npz"))
+    snap = hub / f"models--Systran--faster-whisper-{model}" / "snapshots"
     return any(snap.glob("*/model.bin"))
 
 
 def node() -> str:
+    if path_cfg("node"):
+        return path_cfg("node")
     c = ENVD / "node" / ("node" + EXE)
     if not c.exists():
         c = ENVD / "node" / "bin" / "node"
     return str(c) if c.exists() else (shutil.which("node") or "node")
 
 
+def camera() -> str:
+    """'calm' or 'normal': RS_CAMERA, then the config (camera). calm = no shake / jitter / wobble anywhere,
+    no kick on hard cuts, at most motion.punchMax (2) gentle punch zooms; the gate's motion targets go down to match."""
+    v = os.environ.get("RS_CAMERA") or str(config().get("camera") or "normal")
+    return "calm" if v.strip().lower() == "calm" else "normal"
+
+
 def run_env() -> dict:
     """environment for the engine and helpers"""
     e = dict(os.environ)
-    e.update({"REEL_STUDIO_DATA": str(DATA), "RS_PROJECT": str(PROJECT), "RS_FFMPEG": FF, "RS_PYTHON": sys.executable, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"})
+    e.update({"REEL_STUDIO_DATA": str(DATA), "RS_PROJECT": str(PROJECT), "RS_FFMPEG": FF, "RS_PYTHON": sys.executable, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8",
+              "RS_CAMERA": camera()})
+    if chrome():
+        e["RS_CHROME"] = chrome()
+    if path_cfg("font_modules"):                                 # a node_modules folder holding @fontsource packages
+        e["RS_FONT_MODULES"] = path_cfg("font_modules")
     e["PYTHONPATH"] = str(ROOT / "scripts") + os.pathsep + e.get("PYTHONPATH", "")
     return e
 
@@ -351,28 +419,52 @@ def _sys_font(*names):
     return None
 
 
+def _ttf(name):
+    """a TTF from setup (env/fonts/ttf) or from paths.fonts_dir"""
+    for d in (path_cfg("fonts_dir"), ENVD / "fonts" / "ttf"):
+        if d and (Path(d) / name).exists():
+            return str(Path(d) / name)
+    return None
+
+
+# Segoe UI exists only on Windows: elsewhere the same look comes from Inter (OFL, installed by setup), weight for weight
+SEGOE_TO_INTER = {"Segoe UI Black": ("Inter Black", "Inter-Black.ttf"), "Segoe UI Bold": ("Inter Bold", "Inter-Bold.ttf"),
+                  "Segoe UI Semibold": ("Inter SemiBold", "Inter-SemiBold.ttf"), "Segoe UI": ("Inter", "Inter-Regular.ttf")}
+
+
 def sub_font(subs=None) -> tuple:
     """(family name for libass, ttf path): the brand's choice, else the heavy system sans, else the font from setup"""
     subs = subs or DEFAULT_SUBS
     if subs.get("font_file") and Path(subs["font_file"]).exists():
         return subs["font"], subs["font_file"]
-    if subs.get("font") not in (None, "auto"):
-        for f in sorted((ENVD / "fonts" / "ttf").glob("*.ttf")):
-            if subs["font"].lower().replace(" ", "") in f.stem.lower().replace("-", ""):
-                return subs["font"], str(f)
-    win = _sys_font("seguibl.ttf")
-    if win and subs.get("font") in (None, "auto", "Segoe UI Black"):
-        return "Segoe UI Black", win
-    hit = sorted((ENVD / "fonts" / "ttf").glob("Montserrat-Black.ttf"))
+    if path_cfg("subtitle_font"):
+        f = path_cfg("subtitle_font")
+        return (subs["font"] if subs.get("font") not in (None, "auto") else Path(f).stem.replace("-", " ")), f
+    want = subs.get("font") or "auto"
+    win = _sys_font({"Segoe UI Black": "seguibl.ttf", "Segoe UI Bold": "segoeuib.ttf", "Segoe UI Semibold": "seguisb.ttf",
+                     "Segoe UI": "segoeui.ttf"}.get(want, "seguibl.ttf"))
+    if win and (want == "auto" or want.startswith("Segoe UI")):
+        return ("Segoe UI Black" if want == "auto" else want), win
+    if want == "auto" or want in SEGOE_TO_INTER:                # macOS / Linux: Inter is the Segoe UI fallback
+        fam, fn = SEGOE_TO_INTER.get(want, SEGOE_TO_INTER["Segoe UI Black"])
+        if _ttf(fn):
+            return fam, _ttf(fn)
+    if want != "auto":
+        for d in (path_cfg("fonts_dir"), ENVD / "fonts" / "ttf"):
+            for f in sorted(Path(d).glob("*.ttf")) if d else []:
+                if want.lower().replace(" ", "") in f.stem.lower().replace("-", ""):
+                    return want, str(f)
+    hit = _ttf("Montserrat-Black.ttf")
     if hit:
-        return "Montserrat Black", str(hit[0])
+        return "Montserrat Black", hit
     fb = _sys_font("arialbd.ttf")
     return ("Arial", fb) if fb else ("Sans", "")
 
 
 def symbol_font() -> str:
     hit = sorted((ENVD / "fonts" / "ttf").glob("NotoSansSymbols2*.ttf"))
-    return _sys_font("seguisym.ttf") or (str(hit[0]) if hit else sub_font()[1])
+    mac = "/System/Library/Fonts/Apple Symbols.ttf" if IS_MAC and Path("/System/Library/Fonts/Apple Symbols.ttf").exists() else None
+    return _sys_font("seguisym.ttf") or (str(hit[0]) if hit else mac or sub_font()[1])
 
 
 def ass_color(hexv, alpha="00") -> str:

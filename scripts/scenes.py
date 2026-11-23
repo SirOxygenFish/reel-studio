@@ -112,7 +112,7 @@ def pieces(argv):
     job = C.job_dir(argv[0]).resolve(); J = C.load_json(job / "job.json"); cut = C.load_json(job / "cut.json")
     infos = {x["file"]: x for x in J["info"]}
     for k, p in enumerate(cut["pieces"]):
-        render.build_piece(job, k, (J.get("stab") or {}).get(p["file"], p["file"]), p["a"], p["b"], infos[p["file"]])
+        render.build_piece(job, k, (J.get("stab") or {}).get(p["file"], p["file"]), p["a"], p["b"], infos[p["file"]], C.quality(argv), p)
     print(f"{len(cut['pieces'])} pieces ready")
 
 

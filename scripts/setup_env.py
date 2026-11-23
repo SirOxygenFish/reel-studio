@@ -15,7 +15,7 @@ ENV = C.ENVD; STATE = ENV / "setup_state.json"
 PINS = json.load(open(C.ROOT / "scripts" / "pins.json", encoding="utf-8"))
 OS = "windows" if C.IS_WIN else "mac" if sys.platform == "darwin" else "linux"
 UV = ENV / "uv" / ("uv.exe" if C.IS_WIN else "uv")
-PY_PKGS = ["numpy<3", "scipy", "pillow", "opencv-python-headless>=4.8", "faster-whisper==1.2.1", "resvg_py==0.5.0", "huggingface_hub", "segno==1.6.1"]
+PY_PKGS = ["numpy<3", "scipy", "pillow", "opencv-python-headless>=4.8", "faster-whisper==1.2.1", "av>=11,<17", "resvg_py==0.5.0", "huggingface_hub", "segno==1.6.1"]
 DF_PKGS = ["torch", "torchaudio", "loguru", "appdirs", "packaging", "requests", "sympy"]
 DF_NODEPS = ["deepfilternet==0.5.6", "deepfilterlib==0.5.6"]       # their numpy<2 pin is stale; numpy 2 works
 GPU_PKGS = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]
@@ -195,12 +195,26 @@ def stage_fonts():
         d = ENV / "fonts" / "ttf"; d.mkdir(parents=True, exist_ok=True)
         for f in PINS["subtitle_fonts"]:
             (d / f["name"]).write_bytes(fetch(f["url"], f["sha256"]))
+        stage_inter()
+
+
+def stage_inter():
+    """Inter (OFL), the Segoe UI fallback on macOS and Linux: Black for subtitles and stickers, plus Bold, SemiBold, Regular"""
+    m = PINS["inter"]; d = ENV / "fonts" / "ttf"; d.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(fetch(m["url"], m["sha256"]))) as z:
+        for f in m["files"]:
+            (d / ("LICENSE.inter.txt" if f.endswith("LICENSE.txt") else Path(f).name)).write_bytes(z.read(f))
 
 
 def stage_whisper():
     model = C.config().get("whisper_model", "large-v3")
-    say(f"Speech model Whisper {model} (about 3 GB, once)")
     from huggingface_hub import snapshot_download
+    if C.IS_APPLE_SILICON and (C.config().get("whisper_backend") or "auto") in ("auto", "mlx"):
+        say(f"Speech model Whisper {model} for the Apple GPU (MLX, about 3 GB, once)")
+        pip(PINS["mlx_whisper"])
+        snapshot_download(C.mlx_repo(model))
+        return
+    say(f"Speech model Whisper {model} (about 3 GB, once)")
     snapshot_download(f"Systran/faster-whisper-{model}", allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
 
 
@@ -220,9 +234,14 @@ def main():
     ENV.mkdir(parents=True, exist_ok=True); s = state()
     if "whisper" in s and not C.whisper_ready():            # older installs kept the model in ~/.cache: fetch it into the data dir
         s.pop("whisper")
+    if "fonts" in s and not C.IS_WIN and not (ENV / "fonts" / "ttf" / "Inter-Black.ttf").exists():
+        s.pop("fonts")                                        # 1.4.0: Inter, the Segoe UI fallback on macOS / Linux
     if "python" in s:                                         # a package added in a later version (segno: the phone QR code)
         try:
             import segno  # noqa: F401
+            from importlib.metadata import version
+            if int(version("av").split(".")[0]) >= 17:          # PyAV 17+ breaks faster-whisper 1.2.1's decoder (metadata_errors)
+                raise ImportError("av")
         except ImportError:
             s.pop("python")
     todo = [(k, f) for k, f in STAGES if (only == k if only else k not in s)]

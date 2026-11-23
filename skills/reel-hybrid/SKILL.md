@@ -13,6 +13,7 @@ The default format. The Reel alternates the speaker's face with full-screen anim
 - **FACE:** the hook (first 2-3 s), personal lines and trust ("let me be honest", "I'm not a doctor"), opinions and emotion, the question to the viewer, the call to action.
 - **ANIMATION:** facts and how things work, numbers, lists, steps, comparisons, processes, "what is missing".
 - **Rhythm:** start on the face, end on the face. Animation 3-8 s, face 2-4 s between (personal stretches may run longer, under 10 s). Switch only at sentence boundaries, using word times from `words.json`. The title ends before the first animation: `--title-end <t0 of segment 0>`.
+- **Look-aways go under animation.** Before planning the segments, run `reel-tool gaze <job>` (after `pieces`). Every AWAY run (head turned, eyes off the lens, lids down, face gone: a speaker turning to a board or reading) must sit inside a segment. Move a boundary to a sentence boundary that covers it, or give that sentence its own scene; when several look-aways fall close together, one segment with 2-3 scenes covers them better than many short face gaps. A look-away in a face part you cannot cover: another take, or name the words as worth re-recording (`reel-tool mark <job> gaze "..."`). The gate checks it.
 
 ## Think in metaphors, not templates
 
@@ -39,7 +40,7 @@ Look at what exists: `reel-tool scene-list`, `reel-tool scene-list money`. These
 1. `reel-tool scene-kit` prints the API and the template. Read one or two seed scenes for the level of detail: `reel-tool scene-list`, then `reel-tool scene-show <type>`.
 2. One file per scene: `<job>/scenes/<type>.js`, first line the `@scene` header with a unique `type`, `layout`, `metaphor`, `assets`.
 3. It is a pure function of `t`: no timers, no random without a seed, no state across frames.
-4. Keep it moving the whole time: the gate measures the motion inside the animation (median at least 1.8). A scene that builds once and then sits fails. Plan a second and third beat for any scene over 3 s: objects drift and turn, lines draw on, numbers roll, something reacts to each spoken keyword, the scene's camera moves.
+4. Keep it moving the whole time: the gate measures the motion inside the animation (median at least 1.8; 1.2 with the calm camera). A scene that builds once and then sits fails. Plan a second and third beat for any scene over 3 s: objects drift and turn, lines draw on, numbers roll, something reacts to each spoken keyword, the scene's camera moves.
 5. Draw in SVG/HTML/CSS with theme tokens only (`var(--c1)`...): it must look right in any brand. Big shapes, 60-70 % of the box above the subtitle line. Everything moves: idle motion on every element, a line drawing on, a counter rolling. Nothing still for over 1 s.
 6. Elements enter on the word they show: pass word refs through params, `"moneyAt": "money"`.
 7. Text comes in through params, never hard-coded, so scenes stay reusable and only spoken words reach the screen. Fit it: `R.fitFont`. Long words in other languages must not overflow.
@@ -66,6 +67,10 @@ Look at what exists: `reel-tool scene-list`, `reel-tool scene-list money`. These
 - Subtitles stay over the animation; the brand theme adds a soft shadow under them on light scenes.
 
 Render caches each segment by content, so a fix to one scene re-renders only that segment.
+
+## Calm camera (a setting, not the default)
+
+Some speakers want no shake at all. `reel-tool config camera calm` (or `"camera": "calm"` in a project's `reel-studio.json`) turns it on: the engine drops shake, jitter and fast wobble everywhere (the `hero` shake too), gives talking figures a soft nod instead of head jitter, no kick on hard cuts, and keeps at most 2 punch zooms per segment, each a slow ease in and slow ease out. In your scenes, do not write shake either (fast `sin(t*5...)` rotations, "bump"). Use `"punch"` for 1-2 of the most important words of the whole Reel at most. The gate lowers its motion targets to match (1.0, animation 1.2). `reel-tool config camera normal` switches back.
 
 ## Check before the render
 

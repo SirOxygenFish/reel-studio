@@ -4,7 +4,8 @@ cut.json -> final.mp4 in the job folder:
   pieces/  every piece once, 2160x3840 (4K) 30 fps, lossless, explicit BT.709, cached by (file, in, out): a re-render after a
            small recut is fast. HDR sources (iPhone HLG / Dolby Vision, PQ) are tonemapped here, once: libplacebo on the GPU
            when this ffmpeg has it and a Vulkan device works, else zscale + tonemap on the CPU.
-  _base.mkv   the pieces joined, 20/30 ms fades at the joins, raw voice as PCM
+  _base.mkv   the pieces joined, 20/30 ms fades at the joins (a piece's "fade_in"/"fade_out" seconds override them; its
+              "mutes" [[src0, src1], ...] silence mouth clicks: reel-tool joins --fix / clicks --mute write both), raw voice as PCM
   visuals.py  (when visuals.json exists) zooms on the 4K frame, ONE Lanczos downscale to 1080x1920, stickers, animation
               segments, then the subtitles on top
   voice chain once, on the raw voice; ring.wav (skits) mixed inside it; sound effects after it
@@ -37,7 +38,7 @@ def face_x(path, sw, sh):
     """median face centre (0..1 of the width), for cropping sources that are not 9:16"""
     try:
         import cv2, numpy as np
-        det = cv2.FaceDetectorYN.create(str(C.ENVD / "models" / "face_detection_yunet_2023mar.onnx"), "", (480, 270 if sw > sh else 853), 0.7)
+        det = cv2.FaceDetectorYN.create(C.yunet(), "", (480, 270 if sw > sh else 853), 0.7)
         w, h = (480, 270) if sw > sh else (480, 853)
         det.setInputSize((w, h))
         raw = subprocess.run([C.FF, "-v", "error", "-t", "60", "-i", str(path), "-vf", f"fps=0.5,scale={w}:{h}", "-pix_fmt", "bgr24", "-f", "rawvideo", "-"],
@@ -101,16 +102,38 @@ def chain2(info, path, eng):
     return f"fps={FPS},{sc}{crop},setsar=1,{C.SETP709}"
 
 
-def build_piece(job, k, file, a, b, info, q="v2"):
+FADE_IN, FADE_OUT = 0.02, 0.03                             # the default join fades; a piece can ask for its own ("fade_in"/"fade_out")
+
+
+def piece_audio(p, n):
+    """the audio fades and click mutes of one piece, in piece seconds: (filter text, cache-key text)"""
+    d = n / FPS
+    fi = min(max(float(p.get("fade_in", FADE_IN)), 0.002), d / 3); fo = min(max(float(p.get("fade_out", FADE_OUT)), 0.002), d / 3)
+    mutes = [(max(0.0, m0 - p["a"]), min(d, m1 - p["a"])) for m0, m1 in p.get("mutes", []) if m1 > p["a"] and m0 < p["b"]]
+    mv = "".join(f",volume=enable='between(t,{x:.4f},{y:.4f})':volume=0" for x, y in mutes)
+    key = ("" if (fi, fo) == (FADE_IN, FADE_OUT) else f"|f{fi:.4f},{fo:.4f}") + ("|m" + ",".join(f"{x:.4f}-{y:.4f}" for x, y in mutes) if mutes else "")
+    return f"afade=t=in:d={fi:.4f},afade=t=out:st={d - fo:.4f}:d={fo:.4f}{mv}", key
+
+
+def piece_path(job, file, a, b, info, q="v2", p=None):
+    """the cached piece for (file, in, out, quality, HDR engine, its own fades and mutes)"""
+    n = max(1, int(round((b - a) * FPS)))
+    eng = C.hdr_engine() if q == "v2" and info.get("hdr") else ""
+    _, akey = piece_audio(dict(p or {}, a=a, b=b), n)
+    key = hashlib.sha1(((f"{file}|{a}|{b}|2" if q == "v1" else f"{file}|{a}|{b}|v2{eng}") + akey).encode("utf-8")).hexdigest()[:12]
+    return Path(job) / "pieces" / f"p_{key}.mkv"
+
+
+def build_piece(job, k, file, a, b, info, q="v2", p=None):
     n = max(1, int(round((b - a) * FPS))); ns = int(round(n * SR / FPS))
     eng = C.hdr_engine() if q == "v2" and info.get("hdr") else ""
-    key = hashlib.sha1((f"{file}|{a}|{b}|2" if q == "v1" else f"{file}|{a}|{b}|v2{eng}").encode("utf-8")).hexdigest()[:12]
-    out = job / "pieces" / f"p_{key}.mkv"
+    afx, _ = piece_audio(dict(p or {}, a=a, b=b), n)
+    out = piece_path(job, file, a, b, info, q, p)
     if not out.exists():
         out.parent.mkdir(exist_ok=True)
         tmp = out.with_suffix(".tmp.mkv")
         vf = f"{chain(info, file) if q == 'v1' else chain2(info, file, eng)},trim=end_frame={n},setpts=PTS-STARTPTS"
-        af = f"aresample={SR},atrim=end_sample={ns},asetpts=PTS-STARTPTS,afade=t=in:d=0.02,afade=t=out:st={n / FPS - 0.03:.3f}:d=0.03"
+        af = f"aresample={SR},atrim=end_sample={ns},asetpts=PTS-STARTPTS,{afx}"
         venc = ["-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p"] if q == "v1" else C.LOSSLESS_X264
         r = C.ff(*(["-init_hw_device", "vulkan"] if eng == "placebo" else []), "-ss", f"{a:.3f}", "-i", file, "-t", f"{b - a + 0.2:.3f}",
                  "-vf", vf, "-af", af, "-map", "0:v:0", "-map", "0:a:0", *venc, "-c:a", "pcm_s16le", str(tmp))
@@ -157,7 +180,7 @@ def main(argv):
     print(f"pieces: {len(cut['pieces'])}, quality {q}" + (f", HDR tonemap: {C.hdr_engine()} ({len(hdr)} HDR clip(s))" if hdr and q == "v2" else ""), flush=True)
     stab = J.get("stab") or {}
     for k, p in enumerate(cut["pieces"]):
-        f, nf = build_piece(job, k, stab.get(p["file"], p["file"]), p["a"], p["b"], infos[p["file"]], q)
+        f, nf = build_piece(job, k, stab.get(p["file"], p["file"]), p["a"], p["b"], infos[p["file"]], q, p)
         pieces.append(f); n_total += nf
     Path("_list.txt").write_text("".join(f"file 'pieces/{p.name}'\n" for p in pieces), encoding="utf-8")
     base = "_base.mkv"
@@ -192,6 +215,7 @@ def main(argv):
     C.save_json("voice_report.json", vr)
     sj = "_draft_sfx.json"
     if Path(sj).exists():
+        C.save_json("sfx_events.json", {"events": C.load_json(sj, []) or [], "off": "--no-sfx" in argv})   # for reel-tool sound
         if C.load_json(sj, []) and "--no-sfx" not in argv:
             r = subprocess.run([py, str(C.MOTION / "tools" / "sfx.py"), sj, voice, "_voice_sfx.wav"], env=ev)
             if r.returncode == 0:

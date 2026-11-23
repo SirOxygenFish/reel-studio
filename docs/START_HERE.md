@@ -9,7 +9,7 @@ Other languages: [Русский](START_HERE.ru.md) · [Polski](START_HERE.pl.md
 - A Claude **Pro or Max** plan.
 - A computer with one of:
   - Windows 10 or 11 (64-bit)
-  - a Mac with an Apple processor (M1 or newer). Intel Macs do not work.
+  - a Mac with an Apple processor (M1 or newer). Intel Macs do not work. Speech recognition runs on the Mac's own graphics chip.
   - Linux based on Ubuntu 22.04 or 24.04 (for example Zorin OS or Linux Mint)
 - About **10 GB** of free disk space and internet for the first setup.
 - An iPhone with the **Claude** app, signed in with the same account.
@@ -55,6 +55,8 @@ The upload page only answers at home, on your own Wi-Fi. To use it anywhere, you
 3. Write: **make a Reel** (add anything special you want).
 4. Wait for Claude to say it is done.
 5. Upload page: **To gallery**. The Reel is in Photos.
+
+Want the picture calmer, with no shaking at all and hardly any zooms? Write **calm camera from now on** once. **Normal camera** switches it back.
 
 ## Last resort: build SaveReel by hand
 

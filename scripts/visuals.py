@@ -34,7 +34,7 @@ import common as C
 
 FF = C.FF
 PNG = str(C.ENVD / "stickers")
-YUNET = str(C.ENVD / "models" / "face_detection_yunet_2023mar.onnx")   # OpenCV zoo, MIT
+YUNET = C.yunet()   # OpenCV zoo, MIT
 B = C.brand((C.load_json("job.json", {}) or {}).get("brand"))
 SUBS = B["subs"]
 FONT = C.sub_font(SUBS)[1]

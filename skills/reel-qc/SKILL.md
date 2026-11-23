@@ -11,8 +11,8 @@ allowed-tools: Bash(reel-tool *), PowerShell(reel-tool *), Read, Write, Edit
 | Check | Means | Fix |
 |---|---|---|
 | format | 1080x1920, 30 fps, H.264 yuv420p, audio | re-render |
-| motion | median frame change >= 1.5 in the graphics area | more idle motion, camera moves, more elements arriving on words |
-| animation keeps moving | median motion inside the animation segments >= 1.8 | more beats per scene: drifting objects, draw-ons, rolling numbers, reactions on keywords |
+| motion | median frame change >= 1.5 in the graphics area (1.0 with `camera calm`) | more idle motion, camera moves, more elements arriving on words |
+| animation keeps moving | median motion inside the animation segments >= 1.8 (1.2 with `camera calm`) | more beats per scene: drifting objects, draw-ons, rolling numbers, reactions on keywords |
 | dead stretches | over 1 s with nothing moving | add motion or a change there |
 | safe zones | content in the subtitle band (y 1240-1510), under Instagram's top strip (y < 120) or outside the frame for 0.5 s or more | move or shrink it; `final_qc.json` lists boxes and times |
 | icons (render stops) | an icon name does not exist, it would draw an empty box | `reel-tool icon --find word`, use an existing name |
@@ -28,11 +28,20 @@ allowed-tools: Bash(reel-tool *), PowerShell(reel-tool *), Read, Write, Edit
 | voice chain | DeepFilterNet ran | a fallback ran: `/reel-doctor` |
 | stutter | confirmed flags on the cut or the final | `recut --drop`, stutter again, subs, render |
 | no repeated phrases | a 5-word run appears twice in the final speech | an extra take stayed: cut it |
+| no hidden restarts (word by word) | `reel-tool repeats` split the final audio at every pause (0.15 s, then 0.08 s) and heard a word or phrase twice that the cut's words have once | `recut --drop` the extra words (times are final.mp4 seconds; `repeats.json`), stutter, subs, render |
+| joins in room noise | a join's cut is louder than the clip's room noise, or has under 80 ms of it on either side | `reel-tool joins <job> --fix`: edges move into room noise; where none is in reach, to the quietest point outside the word with a short fade that does not touch the word. Then wordcheck, stutter, subs, render. One cut by hand: `recut --fade K in|out MS` |
+| no mouth clicks in pauses | an isolated click or tick inside a pause | `reel-tool clicks <job> --mute`, render. Clicks right on a word onset are left (muting them eats the word) |
+| look-aways covered | `reel-tool gaze` found the speaker looking away (head, eyes, lids, face gone) in a face part | cover it with an animation segment, use another take, or name the words for re-recording and `reel-tool mark <job> gaze "..."` |
+| title off the eyes | the title box crosses the eye line while it shows | the fix line gives the `--title-margin` above the eyes, or on the chest under the chin |
 | speech matches | final speech differs from the cut | compare `final_transcript.txt` with `transcript.txt` |
 | eye / waiting-face / visual review | you must have looked | Read the sheets, then `reel-tool mark` with what you saw |
 | no cuts through gestures (skit) | jump flags | `reel-tool jump`, `bestcut` |
 
-After any change to the cut: `stutter`, `subs`, `render`, `gate`, in that order. Changing only a scene: `render`, `gate` (clips are cached).
+After any change to the cut: `joins`, `stutter`, `subs`, `render`, `gate`, in that order. Changing only a scene: `render`, `gate` (clips are cached).
+
+## A stray sound: check the effects before the speech
+
+When someone hears a pop, click, whoosh or "noise" somewhere, run `reel-tool sound <job> <seconds>` FIRST. It lists, in order: the sound effects the render added near that second (`sfx_events.json`), the animation transitions there (each scene change and each in/out of an animation has its own quiet whoosh or swell), then the joins, fades and clicks. Most "noises" are an effect or a transition. Only when none of these explains it, listen to the source piece (the speech itself) and only then change the cut. `--no-sfx` on render takes all effects out if the user wants none.
 
 ## Reading the contact sheet
 

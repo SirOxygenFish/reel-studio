@@ -44,7 +44,7 @@ If it says all clips were edited before and the request does not say to redo the
 - **Title:** 2-3 short lines (under ~16 characters each) made of the speaker's words: the key idea or number.
 - **Visual plan:** one line per sentence: FACE or ANIM, and for ANIM the visual metaphor. This is where the Reel is won; think it through.
 
-**5. Cut checks.** If `scan` said hand-held, `reel-tool stabilize <job>` (it keeps the original unless shake drops 30 % or more). Then `reel-tool stutter <job>`: cut every CONFIRMED flag with `reel-tool recut <job> --drop A-B`; judge "listen" flags from the words around them. Repeat until 0 confirmed. Then `reel-tool wordcheck <job>`: no word may be lost by the cut (give it back with `recut --in/--out`). Both run on the final cut, after every recut. Then `reel-tool pieces <job>`, `reel-tool sheets <job>`, Read `qf/eyes.jpg` and `qf/mouth.jpg` (if any) and record what you saw: `reel-tool mark <job> eyes "..."`, `reel-tool mark <job> mouth "..."`. Details in `reel-cutting`.
+**5. Cut checks.** If `scan` said hand-held, `reel-tool stabilize <job>` (it keeps the original unless shake drops 30 % or more). Then `reel-tool stutter <job>`: cut every CONFIRMED flag with `reel-tool recut <job> --drop A-B`; judge "listen" flags from the words around them. Repeat until 0 confirmed. Then `reel-tool joins <job> --fix` (every join cut in room noise) and `reel-tool clicks <job> --mute` (mouth clicks in pauses). Then `reel-tool wordcheck <job>`: no word may be lost by the cut (give it back with `recut --in/--out`). Stutter, joins and wordcheck run on the final cut, after every recut. Then `reel-tool pieces <job>`, `reel-tool gaze <job>` (look-aways, numbers: plan animation over them, step 8), `reel-tool sheets <job>`, Read `qf/eyes.jpg` and `qf/mouth.jpg` (if any) and record what you saw: `reel-tool mark <job> eyes "..."`, `reel-tool mark <job> mouth "..."`. Details in `reel-cutting`.
 
 **6. Words.** Read the whole transcript as a proofreader. For any word that is ungrammatical, odd in context, or a name: `reel-tool vote <job> A-B` hears that stretch 6 ways (give it the whole sentence, from its first word to its last, times from `transcript.txt`). If the votes agree on another word, fix it: `reel-tool recut <job> --fix OLD=NEW` (or `IDX=word` for one occurrence; `recut <job>` shows indexes). If they split, keep the best reading and name it in the report. Subtitles show what was really said, in its normal spelling: names and brands spelled the way the brand does.
 
@@ -58,7 +58,7 @@ If it says all clips were edited before and the request does not say to redo the
 
 **11. Look at it.** `reel-tool segsheet <job>`, Read `qf/segs.jpg` and `final_qc_sheet.jpg` after the gate has made it. Nothing on the face, nothing cut off, text readable, no empty slots, the animation actually says what the sentence says. Record: `reel-tool mark <job> visual "..."`.
 
-**12. Gate.** `reel-tool gate <job>`. Any FAIL: fix the cause, re-render if needed, run it again until it says GATE PASS. See `reel-qc`.
+**12. Gate.** `reel-tool gate <job>`. It also runs the word-by-word repeat pass on the finished audio (`reel-tool repeats`). Any FAIL: fix the cause, re-render if needed, run it again until it says GATE PASS. See `reel-qc`. Someone hears a stray sound: `reel-tool sound <job> <s>`, effects and transitions first, the speech last.
 
 **13. Deliver and report.** `reel-tool deliver <job> "<Name>"`. Then tell the user, in their language, in plain words:
 - the file and its length;

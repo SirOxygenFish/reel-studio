@@ -8,6 +8,9 @@ Job, in order:
   recut <job> [--drop A-B ...]        change the cut; no options = table of pieces
   stutter <job>                       both stutter passes, every flag voted
   wordcheck <job>                     re-hear the whole cut: no word may go missing
+  joins <job> [--fix]                 every join cut in room noise (>= 80 ms each side), else the quietest point + a short fade
+  clicks <job> [--mute]               mouth clicks in pauses; --mute silences the isolated ones (not those on a word onset)
+  gaze <job>                          eye-contact track of the cut: look-away runs to cover with animation (needs pieces)
   stabilize <job>                     vidstab for hand-held clips, used only if shake drops 30 %+
   vote <job> A-B [A-B ...]            re-hear a doubtful stretch 6 ways (Reel seconds): what was really said?
   jump <job> | bestcut <job> K        gesture check at the joins
@@ -19,6 +22,8 @@ Job, in order:
   scene-show <type>                   the code of a library scene
   preview <job> <segment> [--at t,t]  stills of one animation segment -> _motion/preview/sheet.jpg
   render <job>                        final.mp4
+  repeats <job>                       word-by-word repeat check on final.mp4 (split at pauses: hidden restarts)
+  sound <job> T [T ...]               a stray sound at Reel second T: sound effects and transitions first, then joins, clicks
   segsheet <job>                      qf/segs.jpg
   mark <job> eyes|mouth|visual "..."  record a visual review
   gate <job>                          all quality gates
@@ -31,7 +36,8 @@ Other:
   icon --find word    Phosphor / Tabler icon names for scenes
   clean [job|--all]   remove render caches of finished jobs (automatic after deliver)
   brand ...           see brand.py
-  doctor [--full]     check everything
+  doctor [--full]     check everything (tool paths, Whisper backend, camera)
+  selftest [clip] [--seconds 10]   the 1.4 checks end to end on a short piece of a clip (or a generated one)
   config [key value]  show or change the user config
   upload-page         phone upload page (prints the link if it already runs)
   phone-link [--start] [--open]   the phone link + QR code (phone-link.html in the data dir)
@@ -53,6 +59,7 @@ import common as C
 MODS = {"scan": "scan", "analyze": "autocut", "brief": "brief", "recut": "recut", "stutter": "stutter_check", "subs": "make_subs", "render": "render",
         "gate": "gate", "deliver": "deliver", "voice": "voice_chain", "emoji": "emoji_png", "brand": "brand", "doctor": "doctor", "preview": "preview",
         "faceless": "faceless", "upload-page": "upload", "scene-list": "scenes", "scene-kit": "scenes", "pieces": "scenes", "status": "scenes", "config": "scenes", "scene-show": "scenes", "ring": "scenes", "vote": "vote", "wordcheck": "wordcheck", "clean": "clean", "icon": "scenes", "stabilize": "stabilize", "skit-pauses": "skit_pauses",
+        "gaze": "gaze", "repeats": "repeats", "selftest": "selftest",
         "phone-link": "phone", "autostart": "autostart", "tutorials": "tutorials", "savereel": "savereel"}
 
 
@@ -61,6 +68,9 @@ def main():
     if not a or a[0] in ("help", "-h", "--help"):
         print(__doc__); return
     cmd, rest = a[0], a[1:]
+    if cmd in ("joins", "clicks", "sound"):
+        import audiocheck
+        audiocheck.main([cmd] + rest); return
     if cmd in ("jump", "bestcut", "sheets", "segsheet", "mark"):
         import checks
         checks.main(cmd, rest); return

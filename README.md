@@ -98,7 +98,9 @@ With an NVIDIA card, install the normal NVIDIA driver from your distribution; se
 
 2. Run the two install lines and `/reel-setup` as above.
 
-Everything goes into the plugin's data folder in your home folder; nothing needs `sudo`.
+Everything goes into the plugin's data folder in your home folder; nothing needs `sudo`. On Apple Silicon, speech recognition runs on the Apple GPU (MLX Whisper, the same large-v3 model); subtitles and stickers use Inter where Windows uses Segoe UI; anything deleted goes to the Finder Trash (`~/.Trash`).
+
+Tools you already have can be used instead of setup's copies, all from one place: `reel-tool config paths.ffmpeg /opt/homebrew/bin/ffmpeg` (keys: `ffmpeg`, `ffprobe`, `node`, `chrome`, `yunet`, `fonts_dir`, `font_modules`, `subtitle_font`). `reel-tool doctor` prints every path in use. This works on Windows and Linux too.
 
 ## Quickstart
 
@@ -131,9 +133,13 @@ Ask for something specific when you want it: "only my face, no animation", "no f
 | `/reel-doctor` | Checks everything; `--full` also runs a test render; `--clear-cache` frees the render caches |
 | `/reel-upload-page` | Phone upload page, local network and Tailscale only |
 
+`reel-tool selftest [clip]` runs the newer checks end to end on 10 s of a clip (or a generated one) in a temp folder: tool paths, Whisper on this computer's backend, the join gate and its fix, the click scan, the eye track, the repeat pass, a calm engine scene and the Trash helper.
+
 ## Quality gates
 
-A Reel is delivered only if it passes all of these: format; motion, and animation that keeps moving; no dead stretches; safe zones (nothing under the subtitles or Instagram's buttons); every circle really round on every frame; scene variety across your last Reels; no dropped stickers and a minimum hold for every text; only your own words on screen; no health or income claims in visuals; -14 LUFS; stutter passes on the cut and on the final; no word lost in the cut; no repeated phrases; eye contact and idle-mouth reviews; and a visual review.
+A Reel is delivered only if it passes all of these: format; motion, and animation that keeps moving; no dead stretches; safe zones (nothing under the subtitles or Instagram's buttons); every circle really round on every frame; scene variety across your last Reels; no dropped stickers and a minimum hold for every text; only your own words on screen; no health or income claims in visuals; -14 LUFS; stutter passes on the cut and on the final; no word lost in the cut; no repeated phrases, and no hidden restart in a word-by-word pass over the finished audio; every join cut in room noise; no mouth clicks in pauses; every look-away covered by animation (or named for re-recording) and the title off the eyes; eye contact and idle-mouth reviews; and a visual review.
+
+A stray sound in a finished Reel is checked in a fixed order: the sound effects and transitions at that moment first, then joins and clicks, the speech last (`reel-tool sound <job> <seconds>`).
 
 ## Phone uploads
 
@@ -151,7 +157,7 @@ Keep it running without a session (user level, no administrator rights):
 
 ## Configuration
 
-`reel-tool config` shows the settings; `reel-tool config output_folder "D:/Reels"` changes one. Keys: `default_format` (hybrid, face, faceless), `default_brand`, `input_folder`, `output_folder`, `work_folder`, `language`, `whisper_model`, `cache_days`, `cache_keep`, `quality` (`v2` default, `v1` = the 1.0 settings). A `reel-studio.json` in a project overrides them for that project. Subtitle style lives in the brand profile.
+`reel-tool config` shows the settings; `reel-tool config output_folder "D:/Reels"` changes one. Keys: `default_format` (hybrid, face, faceless), `default_brand`, `input_folder`, `output_folder`, `work_folder`, `language`, `whisper_model`, `whisper_backend` (`auto` = MLX on Apple Silicon, else faster-whisper; `mlx`, `faster`), `cache_days`, `cache_keep`, `quality` (`v2` default, `v1` = the 1.0 settings), `camera` (`normal` default; `calm` = no shake, jitter or wobble anywhere and at most 1-2 gentle punch zooms, with the motion gates lowered to match), `paths.*` (see macOS above). A `reel-studio.json` in a project overrides them for that project. Subtitle style lives in the brand profile.
 
 Your data (brands, the variety ledger, your bespoke scenes, the list of clips already edited) and the installed tools live in the plugin's data folder (`~/.claude/plugins/data/reel-studio-siroxygenfish`) and survive updates. Uninstalling removes it unless you use `claude plugin uninstall --keep-data`.
 
