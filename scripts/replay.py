@@ -16,7 +16,9 @@ The eye / mouth / visual reviews come from the recipe (the picture itself is che
 
 Profiles (resources only, the picture settings come from the recipe):
   low   1 piece at a time, Whisper small      mid   2 at a time, Whisper medium      high  auto, the recipe's Whisper model
-A smaller Whisper model is downloaded on first use (about 0.5 GB small, 1.5 GB medium).
+A smaller Whisper model is downloaded on first use (about 0.5 GB small, 1.5 GB medium). On a computer without a GPU, a
+large model's stutter pass is capped at 30 min (--stage-cap stutter=SECONDS) and then runs again with Whisper medium; the
+cap is listed under "findings" in timings.json.
 
 Writes timings.json in the replay folder: seconds and peak RAM (the whole process tree) of every stage, the hardware, and the
 compare result. --save-golden copies final.mp4 to GOLDEN.mp4 with GOLDEN.json beside it (length, pieces, loudness, gate rows,
@@ -97,13 +99,32 @@ class Peak:
         return round(self.peak / 2 ** 20, 1)
 
 
-def run_stage(name, cmd, cwd, env, log) -> dict:
+def kill_tree(p):
+    try:
+        import psutil
+        for ch in psutil.Process(p.pid).children(recursive=True):
+            ch.kill()
+    except Exception:
+        if C.IS_WIN:
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+    p.kill()
+
+
+def run_stage(name, cmd, cwd, env, log, cap=None) -> dict:
     t0 = time.time()
-    with open(log, "w", encoding="utf-8") as f:
+    with open(log, "a" if Path(log).exists() else "w", encoding="utf-8") as f:
         f.write("$ " + " ".join(map(str, cmd)) + "\n"); f.flush()
         p = subprocess.Popen(cmd, cwd=str(cwd), env=env, stdout=f, stderr=subprocess.STDOUT)
-        pk = Peak(p.pid); rc = p.wait(); mb = pk.done()
+        pk = Peak(p.pid)
+        try:
+            rc = p.wait(timeout=cap); capped = False
+        except subprocess.TimeoutExpired:
+            kill_tree(p); rc = p.wait(); capped = True
+            f.write(f"\nCAPPED after {cap} s\n")
+        mb = pk.done()
     r = {"stage": name, "seconds": round(time.time() - t0, 1), "peak_ram_mb": mb, "rc": rc}
+    if capped:
+        r["capped_at"] = cap
     tail = [ln for ln in Path(log).read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()][-1:]
     print(f"{'ok  ' if rc == 0 else 'FAIL'}  {name:<10} {r['seconds']:>7.1f} s  {mb:>8.0f} MB   {(tail or [''])[0][:110]}", flush=True)
     return r
@@ -340,6 +361,14 @@ def main(argv):
     (out / "_brands").mkdir(exist_ok=True)
     print(f"replay of {R.get('job_name')} in {out} (profile {profile}: {PROFILES[profile] or 'the recipe settings'})")
     py = sys.executable; skit = (R.get("job") or {}).get("skit")
+    model = C.load_json(out / "reel-studio.json", {}).get("whisper_model") or "large-v3"
+    cpu_only = T["hardware"].get("whisper") != "mlx" and not T["hardware"].get("gpu")
+    caps = {}                                                    # --stage-cap stutter=1800 (seconds); by default the stutter
+    for x in [a for i, a in enumerate(argv) if i and argv[i - 1] == "--stage-cap"]:   # pass with a large model on CPU only
+        k, v = x.split("="); caps[k] = float(v)
+    if cpu_only and model.startswith("large") and "stutter" not in caps:
+        caps["stutter"] = 1800.0
+    T["whisper_model"] = model; T["cpu_only"] = cpu_only; T["caps"] = caps
     args = {"subs": ["--same-title"], "repeats": []}
     failed = None
     for st in STAGES:
@@ -347,8 +376,17 @@ def main(argv):
             reviews_from_recipe(R, job)
         if st == "stutter" and skit:
             continue
-        r = run_stage(st, [py, str(CLI), st, str(job)] + args.get(st, []), out, env, out / "logs" / f"{st}.log")
+        cap = caps.get(st)
+        r = run_stage(st, [py, str(CLI), st, str(job)] + args.get(st, []), out, env, out / "logs" / f"{st}.log", cap)
         T["stages"].append(r); C.save_json(out / "timings.json", T)
+        if r.get("capped_at"):                                   # too slow on this computer: once more with a smaller model
+            small = "medium" if model in ("large-v3", "large-v2", "large-v3-turbo", "turbo") else "small"
+            T.setdefault("findings", []).append(f"{st} with Whisper {model} capped after {cap} s on this computer "
+                                                f"({'no GPU' if cpu_only else 'GPU'}); ran again with Whisper {small}")
+            print(f"note  {st} capped after {cap} s with Whisper {model}: again with {small}", flush=True)
+            r = run_stage(st + f"[{small}]", [py, str(CLI), st, str(job)] + args.get(st, []), out, dict(env, RS_WHISPER_MODEL=small),
+                          out / "logs" / f"{st}.log")
+            T["stages"].append(r); C.save_json(out / "timings.json", T)
         if r["rc"] != 0 and st in ("pieces", "subs", "render"):
             failed = st; break
     T["total_seconds"] = round(time.time() - t0, 1)

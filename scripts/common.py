@@ -111,7 +111,10 @@ def merged(base, over):
 def config() -> dict:
     """user config over the defaults, then an optional reel-studio.json in the project over that"""
     cfg = merged(DEFAULT_CONFIG, load_json(CONFIG_FILE, {}))
-    return merged(cfg, load_json(PROJECT / "reel-studio.json", {}))
+    cfg = merged(cfg, load_json(PROJECT / "reel-studio.json", {}))
+    if os.environ.get("RS_WHISPER_MODEL"):                  # one step with another model (reel-tool replay's stutter cap)
+        cfg["whisper_model"] = os.environ["RS_WHISPER_MODEL"]
+    return cfg
 
 
 def folders(cfg=None) -> dict:
