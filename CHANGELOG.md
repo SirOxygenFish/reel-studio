@@ -1,5 +1,34 @@
 # Changelog
 
+## 1.5.0 (2026-12-04)
+
+Text that stays where Instagram leaves it visible, visuals that stay on their words through recuts, and a photo behind the speaker.
+
+### Safe box
+- **Title and subtitles in real pixels:** `reel-tool textsafe <job>` draws every title and subtitle line with libass (the same renderer as the burn-in), in its final animation state, and measures fill, outline and shadow against the safe box: x 70-1010 (tall iPhones crop ~16 px per side), y 100-1720 (top bar, caption), and nothing right of x 950 in rows 1270-1800 (the right-side buttons). `reel-tool subs` fits what does not fit by making that line or the title smaller; `render` refuses a subs.ass that still fails (exit 3, `--no-safe-check` skips); the gate checks it again. Subtitle lines now centre on x 510, clear of the buttons
+- **Stickers in the same box:** every combo, pop and arrow is placed only where it stays inside the safe box at rest, tilt included; anything that still ends up outside stops the render (exit 3). New chest zone `CH`; the lower strip `LO` now ends above the caption. `RS_VISUALS_PLAN_ONLY=1` checks a plan without rendering
+- The box is one setting: `safe_box` in the config
+
+### Timing
+- **Subtitles on the rendered timeline:** every tool that turns piece times into Reel times (subtitles, `words.json`, sheets, stutter, wordcheck, gaze, recut, the cut blends) now uses the length the render really makes (whole frames), so text never drifts from the picture, even after hand edits to `cut.json`
+- **Anchors:** `reel-tool anchors <job> --pin` holds every time in visuals.json (segments, beats, cutaways, title end, numeric scene times, bgswap) as "word N + offset". After a recut, `reel-tool subs` moves them onto the new words and renumbers `"@N"` word refs inside scenes (old and new words matched by text), and lists any time whose word was cut out
+- The sticker planner now uses the title's real end from `reel-tool subs` (it assumed 7 s when visuals.json gave none, and dropped stickers above the head for nothing)
+
+### Photo behind the speaker (macOS)
+- `"bgswap": {"t0", "t1", "image", "fade"}` in visuals.json: the speaker is cut out of every real frame of that stretch with Apple Vision person segmentation and the photo goes behind them, with a soft fade back to the room. The small Swift tool is built on first use with the Command Line Tools (nothing is downloaded) and cached; mattes are cached per cut. On Windows and Linux the render stops before any work with a clear message (show the photo as a card instead); `reel-tool doctor` says whether the cut-out is available
+- `reel-tool bgphoto <job> <photo> [--clean X0,Y0,X1,Y1 ...] [--text-only]` prepares the photo: cover 1080x1920, light blur, a little darker, and paints out someone else's burned-in title, subtitle or player icon
+
+### Guards and speed
+- **Duplicate-title guard:** `reel-tool subs` refuses a title that another job or a delivered Reel already has (a copied job or an old command line carries the previous Reel's title); `--same-title` when it is meant, and a correction keeps its own Reel's title. Delivered titles are now kept in the jobs ledger
+- **Pieces in parallel:** cut pieces are built `render_workers` at a time (auto: up to 4), each cut straight out of its source with an input seek, so a long prompted shoot never gets decoded whole
+- **Background waits** (skill): wait for the task's notice, or on its process id or a DONE line; never on `pgrep -f "<command>"`, which also matches the waiting loop and never ends
+
+### Checks
+- Gate: new row "title and subtitles inside the safe box"
+- Selftest: subtitles on the rendered timeline, the text safe box with an over-long title, the duplicate-title guard, anchors through a recut, the sticker safe box, the person cut-out (macOS) or its message (Windows, Linux); pieces built in parallel
+- Skills: the safe box, anchors, the photo behind the speaker, a false start hidden inside a take's first word (heard as a stray sound), background waits
+- README: speech on Apple Silicon runs on the Apple GPU (the Requirements line still said CPU); Install now starts with how to get the `claude` command when only the desktop app is installed
+
 ## 1.4.0 (2026-11-23)
 
 Editing checks that catch what viewers hear and see, a calm camera setting, and Apple Silicon as a first-class platform.

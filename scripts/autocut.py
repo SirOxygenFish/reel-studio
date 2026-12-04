@@ -33,10 +33,7 @@ def load_audio(path):
 
 
 def out_time_map(pieces):
-    offs, o = [], 0.0
-    for p in pieces:
-        offs.append(o); o += p["b"] - p["a"]
-    return offs, o
+    return C.reel_offsets(pieces)                          # rendered (whole-frame) lengths: the same timeline render.py makes
 
 
 def derive(job: Path, cut: dict):

@@ -19,7 +19,7 @@ def main(argv):
         parts, cache = [], {}
         for p in cut["pieces"]:
             a = cache.setdefault(p["file"], AU.load(p["file"]))
-            n = int(round((p["b"] - p["a"]) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
+            n = int(round(C.piece_len(p) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
         x = np.concatenate(parts)
         with wave.open(str(wav), "w") as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())

@@ -19,7 +19,7 @@ def kept_audio(job, cut):
     parts, cache = [], {}
     for p in cut["pieces"]:
         a = cache.setdefault(p["file"], AU.load(p["file"]))
-        n = int(round((p["b"] - p["a"]) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
+        n = int(round(C.piece_len(p) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
     x = np.concatenate(parts)
     with wave.open(str(job / "kept16k.wav"), "w") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
@@ -34,7 +34,7 @@ def main(argv):
         for w in p["words"]:
             for t in W.tokens(w[2]):
                 exp.append((t, o + max(w[0], p["a"]) - p["a"], w[2]))
-        o += p["b"] - p["a"]
+        o += C.piece_len(p)
     A = kept_audio(job, cut)
     from autoedit import speech
     with speech.WhisperSession(C.config().get("whisper_model", "large-v3")) as sess:

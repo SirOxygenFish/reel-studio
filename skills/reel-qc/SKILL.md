@@ -21,7 +21,8 @@ allowed-tools: Bash(reel-tool *), PowerShell(reel-tool *), Read, Write, Edit
 | only spoken words | on-screen words that are not in the speech | use the speaker's words or a visual without text; if a word is a real form of a spoken word, rephrase closer to it |
 | title before animation | title still on when animation starts | `reel-tool subs <job> --title-end <t0>` |
 | animation rhythm | 2.5-10.5 s segments, start and end on the face | move `t0`/`t1` to other sentence boundaries |
-| no dropped stickers or pops | a beat found no room or would flash under 0.8 s | shorter label, smaller size, other moment, or remove it |
+| title and subtitles inside the safe box | `textsafe` drew every title and subtitle line with libass and a pixel (fill, outline or shadow) is outside x 70-1010, above y 100, below y 1720, or right of x 950 in rows 1270-1800 (Instagram's buttons) | `reel-tool subs` again (it shrinks what does not fit); still failing: a shorter title or other line breaks (`--phrases`). `render` refuses such a subs.ass before it starts (exit 3) |
+| no dropped stickers or pops | a beat found no room (face, subtitles, title, or the safe box) or would flash under 0.8 s | shorter label, smaller size, other moment, `"zone": "CH"` or `"TOP"`, or remove it. A render that stops with `STOP ... outside the safe box` (exit 3): the same fixes |
 | no word lost in the cut | `wordcheck` re-heard the cut and a word is gone | give it back with `recut --in/--out`; a false alarm after listening: `reel-tool mark <job> words "..."` |
 | no claims | health or income wording in visuals | remove the text, keep it in speech only |
 | loudness | -14 LUFS +- 0.6 | the chain ran twice, or sound effects are too hot; re-render |
@@ -37,7 +38,7 @@ allowed-tools: Bash(reel-tool *), PowerShell(reel-tool *), Read, Write, Edit
 | eye / waiting-face / visual review | you must have looked | Read the sheets, then `reel-tool mark` with what you saw |
 | no cuts through gestures (skit) | jump flags | `reel-tool jump`, `bestcut` |
 
-After any change to the cut: `joins`, `stutter`, `subs`, `render`, `gate`, in that order. Changing only a scene: `render`, `gate` (clips are cached).
+After any change to the cut: `joins`, `stutter`, `subs` (it also moves pinned visuals onto the new words: read its `check:` lines), `render`, `gate`, in that order. Changing only a scene: `render`, `gate` (clips are cached).
 
 ## A stray sound: check the effects before the speech
 

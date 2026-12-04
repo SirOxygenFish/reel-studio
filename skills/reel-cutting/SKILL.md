@@ -30,6 +30,7 @@ Whisper on a whole piece hides restarts ("Only, only that today" comes out once)
 - "listen": unclear short bursts at the start of a piece: read the words around them; cut if it is a stumble.
 - false alarm: words split in two by the fine pass; ignore.
 Repeat until 0 confirmed. The gate runs the same on the final.
+- A take that opens with a short burst (a hiss or one syllable, "Szu-"), then real silence, then the word ("Szukają") is a false start that Whisper folds into the first word: neither pass flags it, and a viewer hears it as a stray sound. Where a piece's first word looks long, or someone reports a sound at a join, `reel-tool sound <job> <s>` and move the in-point into the silence after the burst (`recut --in K T`), then `joins`.
 
 ## Joins and clicks (every monologue)
 

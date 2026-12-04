@@ -62,6 +62,7 @@ Look at what exists: `reel-tool scene-list`, `reel-tool scene-list money`. These
 
 - `t0`/`t1` sit on sentence boundaries (a word's start minus ~0.05 s, the next face word's start).
 - A segment can hold 1-2 scenes; a later one starts with `"at"`, a word ref or a number. Word refs: `"money"` (first at or after the scene start), `"money#2"` (2nd in the Reel), `"end:money"`, `"@14"` (word index), `"money+0.2"`. If a word repeats nearby, use the number.
+- Prefer `"@14"` index refs for anything a recut might touch: after `reel-tool anchors <job> --pin`, a recut keeps them on the same word (`subs` renumbers them when words are added or removed) and moves the segment `t0`/`t1` and numeric times with their words. Text refs (`"money"`) can jump to another occurrence after a cut.
 - Any scene takes `"in"` (transition: push, whip, zoom, iris, wipe, rise, match, blur, cut), `"heading"` (kinetic heading, spoken words only), `"bg"` (background index; the last index is the dark scene on light themes, use for one dramatic beat).
 - `"layout": "full"` always, unless the user asks for split screen. The engine opens each segment with a circle growing from the speaker's face, closes with a zoom and blur back, plus a quiet whoosh.
 - Subtitles stay over the animation; the brand theme adds a soft shadow under them on light scenes.

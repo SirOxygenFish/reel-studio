@@ -90,6 +90,12 @@ def main(argv):
     for k, v in pc.items():
         row(f"paths.{k}", bool(C.path_cfg(k)), str(v), f"the file does not exist: reel-tool config paths.{k} <path>  (or remove the key)")
     print("note  camera:", C.camera(), "(reel-tool config camera calm|normal)")
+    print("note  render workers:", C.render_workers(), "pieces at a time (reel-tool config render_workers N)")
+    if C.IS_MAC:                                             # optional: only the photo-behind-the-speaker feature needs it
+        ps, why = C.personseg()
+        print("note  person cut-out (photo behind the speaker):", ps or ("not available: " + why))
+    else:
+        print("note  person cut-out (photo behind the speaker): macOS only; use a photo card here")
     usage = shutil.disk_usage(C.DATA if C.DATA.exists() else Path.home())
     row("disk space", usage.free > 6 * 1024 ** 3, f"{usage.free / 1024 ** 3:.0f} GB free", "free some space: a job needs about 3-5 GB while it renders (reel-tool clean --all frees the render caches)")
     q = C.quality()

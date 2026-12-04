@@ -126,7 +126,7 @@ def sheets(job):
     segs = (V.get("hybrid") or {}).get("segments", [])
     loc = locate(job, cut); eyes, o = [], 0.0
     for k, (p, L) in enumerate(zip(cut["pieces"], loc)):
-        n = p["b"] - p["a"]
+        n = C.piece_len(p)
         if L:
             ey = L["eye"][1]; ex = L["eye"][0]; hw = max(300, L["w"] * 1.05); hh = hw * 0.36
             box = (max(0, ex - hw), max(0, ey - hh), min(1080, ex + hw), min(1920, ey + hh))
@@ -156,7 +156,7 @@ def sheets(job):
         mx, my = L["mouth"]; hw = max(120, L["w"] * 0.42)
         box = (max(0, mx - hw), max(0, my - hw * 0.62), min(1080, mx + hw), min(1920, my + hw * 0.62))
         ts = list(np.arange(a - p["a"], b - p["a"] + 0.001, 0.1))[:5]
-        off = sum(q["b"] - q["a"] for q in cut["pieces"][:k])
+        off = C.reel_offsets(cut["pieces"][:k])[1]
         for t, im in zip(ts, crop_frames(piece_file(job, p), ts, box)):
             mouths.append((im, f"{off + t:.2f}"))
     if mouths:

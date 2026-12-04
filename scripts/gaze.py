@@ -92,7 +92,7 @@ def main(argv):
     files = [checks.piece_file(job, p) for p in P]
     if not all(f.exists() for f in files):
         C.fail("pieces not built yet: run reel-tool pieces " + job.name)
-    rows = track([(f, o, p["b"] - p["a"]) for f, o, p in zip(files, offs, P)], fps)
+    rows = track([(f, o, C.piece_len(p)) for f, o, p in zip(files, offs, P)], fps)
     runs, med = away_runs(rows, fps)
     face = sum(r is not None for _, r in rows)
     C.save_json(job / "gaze.json", {"fps": fps, "frames": len(rows), "face_frames": face, "away": runs,

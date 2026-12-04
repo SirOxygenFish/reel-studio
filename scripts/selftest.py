@@ -1,10 +1,12 @@
-"""reel-tool selftest [clip] [--seconds 10] [--keep]: the 1.4 checks end to end on a short piece of a clip, in a temp folder
+"""reel-tool selftest [clip] [--seconds 10] [--keep]: the 1.4 and 1.5 checks end to end on a short piece of a clip, in a temp folder
 (nothing in the user's jobs, ledgers or folders changes). Without a clip, a talking test clip is generated (macOS `say`,
 else espeak-ng / espeak if present, else a tone: then the speech steps only check that they run).
 
 Steps: tool paths, Whisper on this computer's backend (MLX on Apple Silicon), a two-piece cut, the join gate with --fix,
-the click scan with --mute, the pieces with their fades and mutes, the eye-contact track, the subtitle font, a calm engine
-scene, the word-by-word repeat pass on the joined result, and the Trash helper (one small file goes to the Trash).
+the click scan with --mute, the pieces with their fades and mutes (built in parallel), the eye-contact track, the word-by-word
+repeat pass on the joined result, 1.5: subtitles on the rendered timeline, the text safe box (an over-long title is fitted), the
+duplicate-title guard, anchors through a recut, the sticker safe box, the person cut-out (macOS; elsewhere the clear message),
+then the subtitle font, a calm engine scene and the Trash helper (one small file goes to the Trash).
 """
 import os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -35,6 +37,13 @@ def make_clip(tmp, secs):
     r = C.ff("-f", "lavfi", "-i", f"testsrc2=s=1080x1920:r=30:d={secs}", *a, "-af", "apad,aresample=48000", "-t", str(secs),
              "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", str(out))
     return out if r.returncode == 0 else None
+
+
+def checks_frames(f):
+    """frames in a built piece (what the render really joins)"""
+    r = subprocess.run([C.FP, "-v", "error", "-count_packets", "-select_streams", "v:0", "-show_entries", "stream=nb_read_packets", "-of", "csv=p=0", str(f)],
+                       capture_output=True, text=True)
+    return int((r.stdout.strip() or "0").split(",")[0])
 
 
 def main(argv):
@@ -99,8 +108,9 @@ def main(argv):
         cut = C.load_json(job / "cut.json")
         import render, checks
         os.chdir(job)
-        for k, p in enumerate(cut["pieces"]):
-            render.build_piece(job, k, p["file"], p["a"], p["b"], info, C.quality(), p)
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=C.render_workers()) as ex:
+            list(ex.map(lambda kp: render.build_piece(job, kp[0], kp[1]["file"], kp[1]["a"], kp[1]["b"], info, C.quality(), kp[1]), enumerate(cut["pieces"])))
         row("pieces", all(checks.piece_file(job, p).exists() for p in cut["pieces"]), f"{len(cut['pieces'])} built ({C.quality()}), fades "
             + ", ".join(f"{p.get('fade_in', 0.02) * 1000:.0f}/{p.get('fade_out', 0.03) * 1000:.0f} ms" for p in cut["pieces"]))
         r = run("gaze", str(job))
@@ -114,6 +124,54 @@ def main(argv):
         r = run("repeats", str(job))
         rp = C.load_json(job / "repeats.json")
         row("repeat pass (word by word)", rp is not None, f"gaps {rp['gaps']}, {len(rp['hits'])} doubles, {rp['repeats']} not in the script" if rp else r.stderr[-200:])
+
+        # 1.5: subtitles on the rendered timeline, the text safe box, the duplicate-title guard
+        r = run("subs", str(job), "--title", "A deliberately long test title line|that has to be made smaller to fit")
+        W_ = C.load_json(job / "words.json") or {}
+        real = sum(checks_frames(checks.piece_file(job, p)) for p in cut["pieces"]) / 30
+        row("subtitles on the rendered timeline", W_ and abs(W_["total"] - real) < 0.001,
+            f"words.json total {W_.get('total')} s, pieces {real:.3f} s" if W_ else r.stderr[-200:])
+        import textsafe
+        tf, tev = textsafe.check(job / "subs.ass", textsafe.fonts_dir(job), verbose=False)
+        tb = [e["box"] for e in tev if e["style"] == "Title" and e["box"]]
+        row("text safe box (libass pixels)", r.returncode == 0 and not tf and bool(tb), f"{len(tev)} lines measured, title x {tb[0][0]}..{tb[0][2]} "
+            f"(box {C.safe_box()['x'][0]}..{C.safe_box()['x'][1]})" if tb else (r.stderr or r.stdout)[-200:])
+        twin = tmp / "twin"; twin.mkdir()
+        shutil.copy(job / "cut.json", twin / "cut.json"); C.save_json(twin / "job.json", {"job": "twin", "info": [info]})
+        r2 = run("subs", str(twin), "--title", "A deliberately long test title line|that has to be made smaller to fit")
+        row("duplicate-title guard", r2.returncode != 0 and "already the title" in r2.stderr, (r2.stderr.strip().splitlines() or ["accepted a copied title"])[-1][:110])
+
+        # 1.5: anchors keep a beat and a word ref on their words when a recut removes the first word
+        Wd = C.load_json(job / "words.json")["words"]
+        if len(Wd) >= 3:
+            C.save_json(job / "visuals.json", {"beats": [{"t": round(Wd[2][0] + 0.1, 2), "pop": "TEST"}],
+                                               "hybrid": {"segments": [{"t0": Wd[1][0], "t1": Wd[-1][1], "scenes": [{"type": "bigword", "at": "@2"}]}]}})
+            import anchors
+            anchors.pin(job, quiet=True)
+            sh = Wd[1][0] - Wd[0][0]
+            C.save_json(job / "words.json", {"total": 9, "words": [[round(w[0] - sh, 3), round(w[1] - sh, 3), w[2]] for w in Wd[1:]]})
+            anchors.remap(job, quiet=True)
+            V2 = C.load_json(job / "visuals.json"); want = round(Wd[2][0] - sh + 0.1, 2)
+            ok = abs(V2["beats"][0]["t"] - want) < 0.011 and V2["hybrid"]["segments"][0]["scenes"][0]["at"] == "@1"
+            row("anchors through a recut", ok, f"beat {Wd[2][0] + 0.1:.2f} -> {V2['beats'][0]['t']} s (want {want}), ref @2 -> {V2['hybrid']['segments'][0]['scenes'][0]['at']}")
+            C.save_json(job / "words.json", {"total": W_.get("total"), "words": Wd}); (job / "visuals.json").unlink(); (job / "anchors.json").unlink()
+        else:
+            row("anchors through a recut", False, "too few words heard to test")
+
+        # 1.5: the sticker safe box (visuals.py rules) and the person cut-out
+        sb_ = C.safe_box()                                   # visuals.py in its own process, as the render runs it
+        r = subprocess.run([py, "-c", "import visuals as v; print(not v.outside_safe((300, 600, 700, 900)) and bool(v.outside_safe((900, 1300, 1000, 1400))) "
+                            "and bool(v.outside_safe((300, 1650, 700, 1760))))"], capture_output=True, text=True, env=env, cwd=str(job))
+        row("sticker safe box", r.stdout.strip().endswith("True"), f"x {sb_['x']}, y {sb_['top']}..{sb_['bottom']}, buttons {sb_['buttons']}"
+            if r.returncode == 0 else r.stderr[-200:])
+        ps, why = C.personseg()
+        if C.IS_MAC:
+            pin_, pout = tmp / "seg_in", tmp / "seg_out"; pin_.mkdir()
+            C.ff("-ss", "1", "-i", str(part), "-frames:v", "1", "-vf", "scale=540:960", str(pin_ / "000001.png"))
+            r = subprocess.run([ps, str(pin_), str(pout)], capture_output=True, text=True) if ps else None
+            row("person cut-out (Apple Vision)", bool(ps) and r is not None and r.returncode == 0, (r.stdout.strip() if r else why)[:120])
+        else:
+            row("person cut-out", bool(why) and not ps, "macOS only; message here: " + why[:90])
 
         name, ttf = C.sub_font()
         row("subtitle font", bool(ttf), f"{name} ({ttf})")

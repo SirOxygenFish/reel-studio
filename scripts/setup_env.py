@@ -206,15 +206,18 @@ def stage_inter():
             (d / ("LICENSE.inter.txt" if f.endswith("LICENSE.txt") else Path(f).name)).write_bytes(z.read(f))
 
 
+HINT = "(no account needed: a Hugging Face warning about HF_TOKEN is harmless)"
+
+
 def stage_whisper():
     model = C.config().get("whisper_model", "large-v3")
     from huggingface_hub import snapshot_download
     if C.IS_APPLE_SILICON and (C.config().get("whisper_backend") or "auto") in ("auto", "mlx"):
-        say(f"Speech model Whisper {model} for the Apple GPU (MLX, about 3 GB, once)")
+        say(f"Speech model Whisper {model} for the Apple GPU (MLX, about 3 GB, once) " + HINT)
         pip(PINS["mlx_whisper"])
         snapshot_download(C.mlx_repo(model))
         return
-    say(f"Speech model Whisper {model} (about 3 GB, once)")
+    say(f"Speech model Whisper {model} (about 3 GB, once) " + HINT)
     snapshot_download(f"Systran/faster-whisper-{model}", allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
 
 

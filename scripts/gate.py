@@ -174,6 +174,11 @@ def main(argv):
         G.add("animation rhythm", all(2.5 <= x <= 10.5 for x in ln) and segs[0]["t0"] >= 1.5 and segs[-1]["t1"] <= dur - 1.5, "segments " + ", ".join(f"{x:.1f}" for x in ln) + " s",
               "3-8 s per animation, start and end on the face")
 
+    import textsafe                                         # 1.5.0: title and subtitles in real pixels inside the safe box
+    tf, tev = textsafe.check("subs.ass", textsafe.fonts_dir(job), verbose=False) if Path("subs.ass").exists() else ([], [])
+    G.add("title and subtitles inside the safe box", Path("subs.ass").exists() and not tf,
+          "; ".join(f"{e['start']:.1f} s «{e['text'][:30]}» {'; '.join(v)}" for e, v in tf[:3]) or f"{len(tev)} lines measured",
+          f"reel-tool subs {job.name} again (it shrinks what does not fit), or shorten the title or the line; then render again")
     vr_ = C.load_json("visuals_report.json", {}) or {}
     if Path("visuals.json").exists():
         dr = vr_.get("dropped") or []

@@ -22,6 +22,9 @@ Focused guides, read each when you reach that step: `reel-cutting` (cuts, stutte
 - **No health or income claims in visuals**, even if spoken: no "cures", no checks next to a product, no before/after results, no earnings figures. Illustrate literally or leave it on the face.
 - **No long dashes, no logos of other companies, no real people's faces, no AI video.** No persistent text boxes over the whole Reel unless asked.
 - **The voice chain runs once**, on raw voice. Never on a finished Reel.
+- **Text stays inside the safe box** (x 70-1010, y 100-1720, nothing right of x 950 in rows 1270-1800, where Instagram's buttons are). `subs` fits the title and subtitles in real pixels, `render` refuses what still does not fit, stickers are placed only inside it.
+- **Each Reel has its own title.** `subs` refuses a title another job or a delivered Reel already has (a copied job or an old command line carries the previous Reel's title). Write a new one; `--same-title` only when it is really meant (a correction of the same Reel keeps its title by itself).
+- **Background waits:** wait for the task's notice. If you must check on a background run yourself, wait on its process id (`... & P=$!`, then `kill -0 $P`) or on a DONE line the job writes, never on `pgrep -f "<the command>"`: that pattern also matches the waiting loop itself, and the wait never ends.
 
 ## Steps
 
@@ -49,12 +52,14 @@ If it says all clips were edited before and the request does not say to redo the
 **6. Words.** Read the whole transcript as a proofreader. For any word that is ungrammatical, odd in context, or a name: `reel-tool vote <job> A-B` hears that stretch 6 ways (give it the whole sentence, from its first word to its last, times from `transcript.txt`). If the votes agree on another word, fix it: `reel-tool recut <job> --fix OLD=NEW` (or `IDX=word` for one occurrence; `recut <job>` shows indexes). If they split, keep the best reading and name it in the report. Subtitles show what was really said, in its normal spelling: names and brands spelled the way the brand does.
 
 **7. Subtitles and title.** `reel-tool subs <job> --title "line one|line two" --title-end <s> --phrases "words that|stay together"`. If the title would sit on the forehead, `--title-margin 120` moves it up (default 205; not under 120). Read the printed lines: a preposition stays with its noun, a number with its unit, "not" with its verb; no line ends on a small word. Add such groups to `--phrases` (exact words, lower case, 2-3 words) and re-run.
+- `subs` ends with the safe-box fit (`textsafe: PASS`): the title and each line are drawn by libass and measured; what would reach Instagram's edges, buttons or caption is made smaller. A FAIL left after the fit: shorten the title or move the words with `--phrases`.
+- Subtitles, `words.json` and scene times all use the rendered length of every piece (whole frames), so text never drifts from the picture, even after hand edits to the cut.
 
-**8. Visuals.** Hybrid: `reel-hybrid`. Face part stickers: `reel-stickers`. Write `visuals.json` in the job folder.
+**8. Visuals.** Hybrid: `reel-hybrid`. Face part stickers: `reel-stickers`. Write `visuals.json` in the job folder, then `reel-tool anchors <job> --pin`: every time in it (segments, beats, title end, numeric scene times) is pinned to its word. After any later recut, `reel-tool subs` moves them onto the new words by itself and renumbers `"@N"` word refs; read its `check:` lines (a time whose word was cut out). Pin again after changing times by hand.
 
 **9. Preview.** `reel-tool preview <job> <segment>` for each animation segment, Read `_motion/preview/sheet.jpg`. Fix overflows, tiny text, empty space, wrong timing before the long render.
 
-**10. Render.** `reel-tool render <job>` (quality v2: 4K lossless pieces, BT.709, CRF 16; `--old-quality` = the smaller, faster 1.0 settings, only if the user asks or the disk is nearly full). It can take several minutes; for a Reel over 60 s run it (and the gate) in the background and wait for the notice. A browser that hangs is restarted automatically.
+**10. Render.** `reel-tool render <job>` (quality v2: 4K lossless pieces, BT.709, CRF 16; `--old-quality` = the smaller, faster 1.0 settings, only if the user asks or the disk is nearly full). It can take several minutes; for a Reel over 60 s run it (and the gate) in the background and wait for the notice (see Background waits). Pieces are cut from long sources by seeking, several at once (`render_workers` in the config), so a 20-minute prompted shoot costs no more than its kept seconds. A browser that hangs is restarted automatically. Exit code 3: text or a sticker outside the safe box (the message says which); 4: a photo behind the speaker could not be made (see `reel-stickers`).
 
 **11. Look at it.** `reel-tool segsheet <job>`, Read `qf/segs.jpg` and `final_qc_sheet.jpg` after the gate has made it. Nothing on the face, nothing cut off, text readable, no empty slots, the animation actually says what the sentence says. Record: `reel-tool mark <job> visual "..."`.
 

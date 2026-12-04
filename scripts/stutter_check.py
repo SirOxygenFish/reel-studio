@@ -119,7 +119,7 @@ def main(argv):
             parts, cache = [], {}                             # the raw kept audio, back to back = Reel time
             for p in cut["pieces"]:
                 a = cache.setdefault(p["file"], AU.load(p["file"]))
-                n = int(round((p["b"] - p["a"]) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
+                n = int(round(C.piece_len(p) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
             x = np.concatenate(parts)
             with wave.open(str(wav), "w") as w:
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
@@ -129,7 +129,7 @@ def main(argv):
         else:
             spans, o = [], 0.0
             for p in cut["pieces"]:
-                L = p["b"] - p["a"]; spans.append((o, o + L)); o += L
+                L = C.piece_len(p); spans.append((o, o + L)); o += L
         P = Pass(sess._model, A, lang); rep = []
         W = (C.load_json(job / "words.json", {}) or {}).get("words", [])
         known = [(w[0], w[1], norm(w[2])) for w in W]

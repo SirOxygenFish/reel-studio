@@ -23,13 +23,29 @@ Tutorial 2 (the iPhone part) is built into the phone upload page: tap **How to**
 - About 10 GB of free disk: 5-8 GB for the tools and models (more with an NVIDIA GPU), the rest for work
 - Internet for the one-time setup
 
-An NVIDIA GPU is optional (Windows and Linux). It makes the speech steps about 10 times faster; the result is the same. On a Mac, speech runs on the CPU, which adds a few minutes per Reel.
+An NVIDIA GPU is optional (Windows and Linux). It makes the speech steps about 10 times faster; the result is the same. On an Apple Silicon Mac, speech runs on the Apple GPU (MLX Whisper).
 
 Your clips stay on your computer. Claude reads what it needs to do the job (transcripts and sample frames), as in any Claude Code session.
 
 ## Install
 
-The `/plugin` command works only in the **terminal CLI** (`claude` in a terminal), not in the desktop app. The desktop app uses the plugin once it is installed. Run these two lines in a terminal:
+The `/plugin` command works only in the **terminal CLI** (`claude` in a terminal), not in the desktop app. The desktop app uses the plugin once it is installed.
+
+If `claude --version` says the command is not found (the desktop app alone does not put `claude` in your terminal), install the CLI first, then open a new terminal and run `claude` once to sign in:
+
+- macOS or Linux:
+
+  ```bash
+  curl -fsSL https://claude.ai/install.sh | bash
+  ```
+
+- Windows, in PowerShell:
+
+  ```powershell
+  irm https://claude.ai/install.ps1 | iex
+  ```
+
+Then run these two lines in a terminal:
 
 ```bash
 claude plugin marketplace add SirOxygenFish/reel-studio
@@ -133,11 +149,11 @@ Ask for something specific when you want it: "only my face, no animation", "no f
 | `/reel-doctor` | Checks everything; `--full` also runs a test render; `--clear-cache` frees the render caches |
 | `/reel-upload-page` | Phone upload page, local network and Tailscale only |
 
-`reel-tool selftest [clip]` runs the newer checks end to end on 10 s of a clip (or a generated one) in a temp folder: tool paths, Whisper on this computer's backend, the join gate and its fix, the click scan, the eye track, the repeat pass, a calm engine scene and the Trash helper.
+`reel-tool selftest [clip]` runs the newer checks end to end on 10 s of a clip (or a generated one) in a temp folder: tool paths, Whisper on this computer's backend, the join gate and its fix, the click scan, the eye track, the repeat pass, subtitles on the rendered timeline, the text safe box, the duplicate-title guard, anchors through a recut, the sticker safe box, the person cut-out (macOS), a calm engine scene and the Trash helper. It ends with `SELFTEST PASS` or names what failed.
 
 ## Quality gates
 
-A Reel is delivered only if it passes all of these: format; motion, and animation that keeps moving; no dead stretches; safe zones (nothing under the subtitles or Instagram's buttons); every circle really round on every frame; scene variety across your last Reels; no dropped stickers and a minimum hold for every text; only your own words on screen; no health or income claims in visuals; -14 LUFS; stutter passes on the cut and on the final; no word lost in the cut; no repeated phrases, and no hidden restart in a word-by-word pass over the finished audio; every join cut in room noise; no mouth clicks in pauses; every look-away covered by animation (or named for re-recording) and the title off the eyes; eye contact and idle-mouth reviews; and a visual review.
+A Reel is delivered only if it passes all of these: format; title, subtitles and stickers inside the part of the screen Instagram leaves free (measured in real pixels); motion, and animation that keeps moving; no dead stretches; safe zones (nothing under the subtitles or Instagram's buttons); every circle really round on every frame; scene variety across your last Reels; no dropped stickers and a minimum hold for every text; only your own words on screen; no health or income claims in visuals; -14 LUFS; stutter passes on the cut and on the final; no word lost in the cut; no repeated phrases, and no hidden restart in a word-by-word pass over the finished audio; every join cut in room noise; no mouth clicks in pauses; every look-away covered by animation (or named for re-recording) and the title off the eyes; eye contact and idle-mouth reviews; and a visual review.
 
 A stray sound in a finished Reel is checked in a fixed order: the sound effects and transitions at that moment first, then joins and clicks, the speech last (`reel-tool sound <job> <seconds>`).
 
@@ -157,12 +173,15 @@ Keep it running without a session (user level, no administrator rights):
 
 ## Configuration
 
-`reel-tool config` shows the settings; `reel-tool config output_folder "D:/Reels"` changes one. Keys: `default_format` (hybrid, face, faceless), `default_brand`, `input_folder`, `output_folder`, `work_folder`, `language`, `whisper_model`, `whisper_backend` (`auto` = MLX on Apple Silicon, else faster-whisper; `mlx`, `faster`), `cache_days`, `cache_keep`, `quality` (`v2` default, `v1` = the 1.0 settings), `camera` (`normal` default; `calm` = no shake, jitter or wobble anywhere and at most 1-2 gentle punch zooms, with the motion gates lowered to match), `paths.*` (see macOS above). A `reel-studio.json` in a project overrides them for that project. Subtitle style lives in the brand profile.
+`reel-tool config` shows the settings; `reel-tool config output_folder "D:/Reels"` changes one. Keys: `default_format` (hybrid, face, faceless), `default_brand`, `input_folder`, `output_folder`, `work_folder`, `language`, `whisper_model`, `whisper_backend` (`auto` = MLX on Apple Silicon, else faster-whisper; `mlx`, `faster`), `cache_days`, `cache_keep`, `quality` (`v2` default, `v1` = the 1.0 settings), `camera` (`normal` default; `calm` = no shake, jitter or wobble anywhere and at most 1-2 gentle punch zooms, with the motion gates lowered to match), `render_workers` (`auto` = up to 4 cut pieces built at once; `1` for a slow or busy computer), `safe_box` (the free part of the screen, default `{"x": [70, 1010], "top": 100, "bottom": 1720, "buttons": [1270, 1800, 950]}`; change it only if Instagram's layout changes), `paths.*` (see macOS above; `paths.personseg` points at your own person cut-out tool). A `reel-studio.json` in a project overrides them for that project. Subtitle style lives in the brand profile.
 
 Your data (brands, the variety ledger, your bespoke scenes, the list of clips already edited) and the installed tools live in the plugin's data folder (`~/.claude/plugins/data/reel-studio-siroxygenfish`) and survive updates. Uninstalling removes it unless you use `claude plugin uninstall --keep-data`.
 
 ## Good to know
 
+- Text and stickers stay inside the part of the screen Instagram leaves free on a phone: not under its buttons on the right, its caption at the bottom, its top bar, or the side margins tall iPhones crop. Subtitles and the title are measured in real pixels and made smaller where needed.
+- "Put me in front of this photo": on a Mac, the speaker is cut out of every frame (Apple's built-in person detection, nothing downloaded; the Command Line Tools from step 1 of the macOS install build the small tool on first use) and the photo goes behind them. Windows and Linux have no such cut-out: the photo is shown as a card instead.
+- After a recut, the animations, stickers and title end follow their words (`reel-tool anchors`), so a shorter pause does not shift the visuals off what is being said.
 - Your original files are never changed or deleted. A new version of a Reel moves the older one to `reels-done/_old/`.
 - Each Reel takes about 15-40 minutes of Claude's work, because the animations are designed for your script. On a Pro plan, a long Reel can use a good part of a usage window.
 - Render caches (often 1-2 GB a job) are removed automatically for jobs delivered more than 14 days ago; the newest 5 keep theirs.

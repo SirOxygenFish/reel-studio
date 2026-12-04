@@ -52,7 +52,7 @@ def main(argv):
     W = C.load_json("words.json", {"words": []})
     jl["jobs"] = [j for j in jl["jobs"] if j.get("job") != J["job"]]
     jl["jobs"].append({"job": J["job"], "name": name, "output": str(dst), "brand": B["slug"], "date": datetime.date.today().isoformat(),
-                       "transcript": " ".join(w[2] for w in W["words"])})
+                       "title": (C.load_json("edit.json", {}) or {}).get("title"), "transcript": " ".join(w[2] for w in W["words"])})
     C.save_json(C.JOBS_LEDGER, jl)
     C.save_json("delivery.json", {"name": name, "file": str(dst), "seconds": G.get("duration"), "lufs": G.get("lufs"), "motion": G.get("motion"), "bespoke": G.get("bespoke")})
     print(f"delivered: {dst}\nlength {G.get('duration'):.1f} s, loudness {G.get('lufs')} LUFS")

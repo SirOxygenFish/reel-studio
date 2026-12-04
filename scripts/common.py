@@ -64,8 +64,15 @@ DEFAULT_CONFIG = {
     "camera": "normal",                 # normal | calm (no shake or jitter anywhere, at most 1-2 gentle punch zooms per Reel)
     "whisper_backend": "auto",          # auto = MLX on the Apple GPU (Apple Silicon), else faster-whisper | mlx | faster
     "paths": {},                        # ONE place for tool paths, all optional: ffmpeg, ffprobe, node, chrome, yunet, fonts_dir (TTFs),
-                                        # font_modules (node_modules with @fontsource), subtitle_font (one TTF)
+                                        # font_modules (node_modules with @fontsource), subtitle_font (one TTF), personseg (macOS cut-out tool)
+    "render_workers": "auto",           # cut pieces built at once (auto = up to 4, by CPU count); 1 = one after another
+    "safe_box": {},                     # override of SAFE_BOX below (pixels of the 1080x1920 frame), e.g. {"x": [80, 1000]}
 }
+
+# Where burned-in text and stickers may sit (pixels, 1080x1920). Instagram's full-screen player crops ~16 px per side on tall
+# iPhones, its top bar covers y < 100, the caption and username cover y > 1720, and its right-side buttons sit in rows
+# 1270..1800 right of x 950. Measured on real phones; textsafe.py (title + subtitles) and visuals.py (stickers) enforce it.
+SAFE_BOX = {"x": [70, 1010], "top": 100, "bottom": 1720, "buttons": [1270, 1800, 950]}
 
 # the house subtitle look: white heavy sans, black outline, active word lemon yellow
 DEFAULT_SUBS = {
@@ -233,6 +240,68 @@ def brand(slug=None) -> dict:
 
 def ledger_path(slug) -> Path:
     return BRANDS / slug / "usage_ledger.json"
+
+
+def safe_box() -> dict:
+    """SAFE_BOX with the config's safe_box override"""
+    return merged(SAFE_BOX, config().get("safe_box") or {})
+
+
+# ---------- the Reel timeline ----------
+# render.py makes every piece a whole number of frames: round((b - a) * 30) frames. Every tool that turns piece times into
+# Reel times (subtitles, words.json, scene word refs, sheets, checks) uses these helpers, so text never drifts from the picture,
+# even when cut.json was edited by hand to times that are not whole frames.
+TL_FPS = 30
+
+
+def piece_frames(a, b) -> int:
+    return max(1, int(round((float(b) - float(a)) * TL_FPS)))
+
+
+def piece_len(p) -> float:
+    """the rendered length of one piece (dict with a, b, or a [file, a, b] row)"""
+    a, b = (p["a"], p["b"]) if isinstance(p, dict) else (p[1], p[2])
+    return piece_frames(a, b) / TL_FPS
+
+
+def reel_offsets(pieces) -> tuple:
+    """([start of each piece in the Reel], total length) from the rendered lengths"""
+    offs, o = [], 0.0
+    for p in pieces:
+        offs.append(o); o += piece_len(p)
+    return offs, o
+
+
+def render_workers() -> int:
+    v = str(config().get("render_workers") or "auto").strip().lower()
+    if v.isdigit():
+        return max(1, min(8, int(v)))
+    return max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
+def personseg() -> tuple:
+    """(path of the person cut-out tool, '') or ('', why not). macOS only: Apple Vision person segmentation, built from
+    scripts/personseg/personseg.swift with the Command Line Tools' swiftc on first use (nothing is downloaded)."""
+    if path_cfg("personseg"):
+        return path_cfg("personseg"), ""
+    if not IS_MAC:
+        return "", ("the photo-behind-the-speaker cut-out needs macOS (Apple Vision person segmentation); on Windows and Linux "
+                    "show the photo as a card or a full-screen cutaway instead, and take bgswap out of visuals.json")
+    src = ROOT / "scripts" / "personseg" / "personseg.swift"; out = ENVD / "bin" / "personseg"
+    if out.exists() and out.stat().st_mtime >= src.stat().st_mtime:
+        return str(out), ""
+    swiftc = shutil.which("swiftc") or ("xcrun" if shutil.which("xcrun") else "")
+    if not swiftc:
+        return "", "no Swift compiler: install the Command Line Tools (xcode-select --install), then run the step again"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    cmd = (["xcrun", "swiftc"] if swiftc == "xcrun" else [swiftc]) + ["-O", str(src), "-o", str(out)]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+    except Exception as e:
+        return "", f"building the cut-out tool failed: {e}"
+    if r.returncode or not out.exists():
+        return "", "building the cut-out tool failed (needs macOS 12+ and the Command Line Tools): " + (r.stderr or r.stdout)[-300:]
+    return str(out), ""
 
 
 def libraries() -> list:

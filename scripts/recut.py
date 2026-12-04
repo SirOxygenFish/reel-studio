@@ -17,7 +17,7 @@ def drop_range(cut, a, b):
     pieces, new = cut["pieces"], []
     offs, _ = out_time_map(pieces)
     for p, off in zip(pieces, offs):
-        L = p["b"] - p["a"]; pa, pb = off, off + L
+        L = C.piece_len(p); pa, pb = off, off + L
         if b <= pa or a >= pb:
             new.append(p); continue
         keep = []
@@ -80,7 +80,7 @@ def main(argv):
     k = 0
     for i, (p, off) in enumerate(zip(cut["pieces"], offs)):
         txt = " ".join(f"[{k + j}]{w[2]}" if j == 0 else w[2] for j, w in enumerate(p["words"]))[:90]; k += len(p["words"])
-        print(f"{i:3d} reel {off:6.2f}-{off + p['b'] - p['a']:6.2f}  {Path(p['file']).name} {p['a']:7.2f}-{p['b']:7.2f} {p.get('joint', ''):5s} {txt}")
+        print(f"{i:3d} reel {off:6.2f}-{off + C.piece_len(p):6.2f}  {Path(p['file']).name} {p['a']:7.2f}-{p['b']:7.2f} {p.get('joint', ''):5s} {txt}")
     print(f"total {total:.2f} s")
 
 

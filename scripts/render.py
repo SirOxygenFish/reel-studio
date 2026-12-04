@@ -1,8 +1,9 @@
-"""reel-tool render <job> [--limit SEC] [--no-visuals] [--no-sfx] [--music file --music-db -24]
+"""reel-tool render <job> [--limit SEC] [--no-visuals] [--no-sfx] [--no-safe-check] [--music file --music-db -24]
 
 cut.json -> final.mp4 in the job folder:
   pieces/  every piece once, 2160x3840 (4K) 30 fps, lossless, explicit BT.709, cached by (file, in, out): a re-render after a
-           small recut is fast. HDR sources (iPhone HLG / Dolby Vision, PQ) are tonemapped here, once: libplacebo on the GPU
+           small recut is fast. Each piece is cut straight out of its source with an input seek (a long prompted shoot is never
+           decoded whole), and up to render_workers pieces (config; auto = up to 4) are built at once. HDR sources (iPhone HLG / Dolby Vision, PQ) are tonemapped here, once: libplacebo on the GPU
            when this ffmpeg has it and a Vulkan device works, else zscale + tonemap on the CPU.
   _base.mkv   the pieces joined, 20/30 ms fades at the joins (a piece's "fade_in"/"fade_out" seconds override them; its
               "mutes" [[src0, src1], ...] silence mouth clicks: reel-tool joins --fix / clicks --mute write both), raw voice as PCM
@@ -13,7 +14,8 @@ cut.json -> final.mp4 in the job folder:
 --old-quality (or RS_QUALITY=v1, or reel-tool config quality v1): the 1.0 path exactly (1080 pieces CRF 12, final CRF 20).
 Disk: the 4K pieces take about 1.3 GB per 30 s of SDR clips, about 2.3 GB from HDR iPhone originals (render cache: the
 cache cleaner removes it), and _base.mkv the same again while rendering; the final file is about 2x bigger than 1.0.
-A brief is mandatory: render refuses a job whose job.md still has TODO lines.
+A brief is mandatory: render refuses a job whose job.md still has TODO lines. subs.ass must pass the text safe box
+(textsafe.py: title and subtitles measured in real pixels inside common.SAFE_BOX) before anything is rendered.
 """
 import hashlib, json, os, re, subprocess, sys
 from pathlib import Path
@@ -117,7 +119,7 @@ def piece_audio(p, n):
 
 def piece_path(job, file, a, b, info, q="v2", p=None):
     """the cached piece for (file, in, out, quality, HDR engine, its own fades and mutes)"""
-    n = max(1, int(round((b - a) * FPS)))
+    n = C.piece_frames(a, b)
     eng = C.hdr_engine() if q == "v2" and info.get("hdr") else ""
     _, akey = piece_audio(dict(p or {}, a=a, b=b), n)
     key = hashlib.sha1(((f"{file}|{a}|{b}|2" if q == "v1" else f"{file}|{a}|{b}|v2{eng}") + akey).encode("utf-8")).hexdigest()[:12]
@@ -125,13 +127,13 @@ def piece_path(job, file, a, b, info, q="v2", p=None):
 
 
 def build_piece(job, k, file, a, b, info, q="v2", p=None):
-    n = max(1, int(round((b - a) * FPS))); ns = int(round(n * SR / FPS))
+    n = C.piece_frames(a, b); ns = int(round(n * SR / FPS))
     eng = C.hdr_engine() if q == "v2" and info.get("hdr") else ""
     afx, _ = piece_audio(dict(p or {}, a=a, b=b), n)
     out = piece_path(job, file, a, b, info, q, p)
     if not out.exists():
         out.parent.mkdir(exist_ok=True)
-        tmp = out.with_suffix(".tmp.mkv")
+        tmp = out.with_suffix(f".{k}.tmp.mkv")                # per piece: parallel builds never share a temp file
         vf = f"{chain(info, file) if q == 'v1' else chain2(info, file, eng)},trim=end_frame={n},setpts=PTS-STARTPTS"
         af = f"aresample={SR},atrim=end_sample={ns},asetpts=PTS-STARTPTS,{afx}"
         venc = ["-c:v", "libx264", "-preset", "fast", "-crf", "12", "-pix_fmt", "yuv420p"] if q == "v1" else C.LOSSLESS_X264
@@ -172,6 +174,12 @@ def main(argv):
         C.fail("job.md is not complete:\n  " + "\n  ".join(todo[:12]))
     if not Path("subs.ass").exists():
         C.fail("no subs.ass: run reel-tool subs first")
+    if "--no-safe-check" not in argv:
+        import textsafe
+        fails, _ = textsafe.check("subs.ass", textsafe.fonts_dir(job))
+        if fails:
+            C.fail(f"subs.ass has text outside the safe box (Instagram covers it on a phone): run reel-tool subs {job.name} again "
+                   "(it shrinks what does not fit), or shorten the title or the line", 3)
     infos = {x["file"]: x for x in J.get("info", [])}
     B = C.brand(J.get("brand")); subs = B["subs"]
     q = C.quality(argv); os.environ["RS_QUALITY"] = q           # visuals.py reads it
@@ -179,9 +187,14 @@ def main(argv):
     hdr = {Path(p["file"]).name for p in cut["pieces"] if infos[p["file"]].get("hdr")}
     print(f"pieces: {len(cut['pieces'])}, quality {q}" + (f", HDR tonemap: {C.hdr_engine()} ({len(hdr)} HDR clip(s))" if hdr and q == "v2" else ""), flush=True)
     stab = J.get("stab") or {}
-    for k, p in enumerate(cut["pieces"]):
-        f, nf = build_piece(job, k, stab.get(p["file"], p["file"]), p["a"], p["b"], infos[p["file"]], q, p)
+    from concurrent.futures import ThreadPoolExecutor
+    nw = C.render_workers()
+    todo = [(k, stab.get(p["file"], p["file"]), p) for k, p in enumerate(cut["pieces"])]
+    with ThreadPoolExecutor(max_workers=nw) as ex:            # each piece is its own ffmpeg (input seek into the source)
+        built = list(ex.map(lambda x: build_piece(job, x[0], x[1], x[2]["a"], x[2]["b"], infos[x[2]["file"]], q, x[2]), todo))
+    for f, nf in built:
         pieces.append(f); n_total += nf
+    print(f"pieces ready ({nw} at a time)", flush=True)
     Path("_list.txt").write_text("".join(f"file 'pieces/{p.name}'\n" for p in pieces), encoding="utf-8")
     base = "_base.mkv"
     limit = opt("--limit")

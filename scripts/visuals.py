@@ -20,9 +20,15 @@ visuals.json (v2):
     {"t": 4.4, "d": 1.9, "type": "vs", "left": ["syringe", "INJECTION"], "right": ["glass-of-milk", "DRINK"]},
     {"t": 28.3, "d": 3.0, "type": "flow", "rows": [["TREATMENT", "MY DOCTOR", "health-worker", 0.0], ["DAILY HABITS", "ME", "person-raising-hand", 1.9]]},
     {"t": 9.0, "d": 1.8, "type": "stat", "big": "12", "caption": "WEEKS", "emoji": "spiral-calendar"} ],
-  "sfx": true }
+  "sfx": true,
+  "bgswap": {"t0": 0, "t1": 6.2, "image": "bg_photo.png", "fade": 0.4} }   # a photo BEHIND the speaker (macOS; reel-tool bgphoto)
 No-go zones: the face/eyes (YuNet box + margin, grown during zooms), the subtitle line, the title while it shows. Everything
 else (shoulders, chest, hands, edges, lower third, beside/above the head) is allowed. Zones rotate; never the same twice in a row.
+Every sticker, pop and arrow must sit inside common.SAFE_BOX at rest (tilt included): nothing in Instagram's caption strip, under its
+right-side buttons or in the side margins its player crops. A beat with no such room is dropped (NO ROOM, and the gate fails on
+dropped beats); anything that still ends up outside stops the render with exit code 3. RS_VISUALS_PLAN_ONLY=1 stops after the plan.
+bgswap: the speaker is cut out of the real frames (Apple Vision person segmentation, common.personseg(); cached in _bgswap/) and
+the photo goes behind him for t0..t1, with a soft fade at the ends. macOS only: elsewhere it stops with a clear message.
 """
 import json, math, os, random, re, subprocess, sys
 from pathlib import Path
@@ -47,8 +53,41 @@ LEMON, INK, WHITE, RED = C.rgb(SUBS["sticker_color"]), C.rgb(SUBS["sticker_ink"]
 ZONES = {                          # rectangles for sticker CENTRES
     "UL": (40, 150, 380, 720), "UR": (700, 150, 1040, 720),
     "ML": (40, 720, 380, 1250), "MR": (700, 720, 1040, 1250),
-    "LO": (120, 1600, 960, 1880), "TOP": (200, 130, 880, 430)}
+    "CH": (260, 960, 820, 1240),   # the chest, under the chin (above the subtitle line)
+    "LO": (120, 1600, 960, 1700), "TOP": (200, 130, 880, 430)}   # LO: the thin strip between the subtitles and the caption
 RNG = random.Random(7)
+SAFE = C.safe_box()
+
+
+def outside_safe(box):
+    """what is wrong with a rest box (x0, y0, x1, y1) against the safe box; '' when it is inside"""
+    (sx0, sx1), bad = SAFE["x"], []
+    if box[0] < sx0 or box[2] > sx1:
+        bad.append(f"x {box[0]:.0f}..{box[2]:.0f} outside {sx0}..{sx1}")
+    if box[1] < SAFE["top"]:
+        bad.append(f"top {box[1]:.0f} < {SAFE['top']}")
+    if box[3] > SAFE["bottom"]:
+        bad.append(f"bottom {box[3]:.0f} > {SAFE['bottom']} (caption strip)")
+    bt = SAFE.get("buttons")
+    if bt and box[3] > bt[0] and box[1] < bt[1] and box[2] > bt[2]:
+        bad.append(f"under the right-side buttons (x {box[2]:.0f} > {bt[2]} in rows {bt[0]}-{bt[1]})")
+    return "; ".join(bad)
+
+
+PAD = 22                           # transparent margin around every art (outline + shadow room)
+
+
+def tilted(hw, hh, deg):
+    """half-sizes of a hw x hh half-box turned by deg"""
+    c, s_ = abs(math.cos(math.radians(deg))), abs(math.sin(math.radians(deg)))
+    return hw * c + hh * s_, hw * s_ + hh * c
+
+
+def rest_box(it):
+    """the box an element covers at rest (its art without the margin, at its tilt)"""
+    h_, w_ = it["art"].shape[:2]
+    hw, hh = tilted(max(1, w_ / 2 - PAD), max(1, h_ / 2 - PAD), it.get("rot", 0))
+    return (it["x"] - hw, it["y"] - hh, it["x"] + hw, it["y"] + hh)
 ZOOM_AMP, ZOOM_PERIOD = 0.035, 12.0      # no scale jumps, kicks or shakes on the face: one slow eased push-in and pull-out
 Q = C.quality()                    # v2: the base is 4K (render.py), explicit BT.709 in and out; v1 (--old-quality): the 1.0 path
 
@@ -57,7 +96,7 @@ def cut_frames(src):
     """exact first frame of every piece after the first: nominal time from cuts.json, then the biggest picture change within 4 frames of it"""
     if not os.path.exists("cuts.json"):
         return []
-    cl = json.load(open("cuts.json", encoding="utf-8")); t_ = np.cumsum([b_ - a_ for _, a_, b_ in cl])[:-1]
+    cl = json.load(open("cuts.json", encoding="utf-8")); t_ = np.cumsum([C.piece_len(r) for r in cl])[:-1]   # rendered lengths
     r_ = subprocess.run([FF, "-v", "error", "-i", src, "-vf", "scale=135:240,format=gray", "-f", "rawvideo", "-"], capture_output=True).stdout
     g_ = np.frombuffer(r_, np.uint8).reshape(-1, 240, 135).astype(np.float32); d_ = np.r_[0, np.abs(g_[1:] - g_[:-1]).mean((1, 2))]
     out_ = []
@@ -285,7 +324,8 @@ def main():
     src, vj, ass, out = sys.argv[1:5]
     cfg = json.load(open(vj, encoding="utf-8"))
     dur = C.duration(src)
-    title_end = cfg.get("title_end", 7.0); track = face_track(src)
+    E_ = C.load_json("edit.json", {}) or {}                   # the title's real end (reel-tool subs), unless visuals.json sets one
+    title_end = cfg.get("title_end", E_.get("title_end", 7.0) if E_.get("title") else 0.0); track = face_track(src)
     fcx = float(np.median([(b[0] + b[2]) / 2 for _, b in track])); fcy = float(np.median([(b[1] + b[3]) / 2 for _, b in track]))
     cuts = [Cutaway(c) for c in cfg.get("cutaways", [])]
     in_cut = lambda t: next((c for c in cuts if c.t <= t < c.t + c.d), None)
@@ -344,12 +384,15 @@ def main():
                 gw = sum(s[0] for s in sz) - 40 * (len(sz) - 1); gh = max(s[1] for s in sz)
             vw, vh = (gw / 2 - 22 * sc) * 1.08, (gh / 2 - 22 * sc) * 1.08                      # visible half-size incl. rotation
             fw, fh = vw * 1.12 + 10, vh * 1.12 + 10                                            # + overshoot: must stay in frame
+            tw, th = tilted(gw / 2 - PAD * sc, gh / 2 - PAD * sc, 12)                       # at the largest tilt, for the safe box
             x0, y0, x1, y1 = ZONES[zn]; cand = []
             for cy in range(int(y0), int(y1) + 1, 20):
                 for cx in range(int(x0), int(x1) + 1, 20):
                     if cx - fw < 0 or cx + fw > W or cy - fh < 0 or cy + fh > H:
                         continue
                     box = (cx - vw, cy - vh, cx + vw, cy + vh)
+                    if outside_safe((cx - tw, cy - th, cx + tw, cy + th)):
+                        continue
                     if overlap(box, fb, 14) or any(overlap(box, b, 6) for b in others) or any(overlap(box, b[2], 10) for b in live):
                         continue
                     if last_zones and zn == last_zones[-1] and abs(cx - last_x[-1]) < shift:    # same zone -> clearly different spot
@@ -371,9 +414,10 @@ def main():
         if bt.get("arrow"):                                   # arrow from the combo toward the face edge
             ang = math.atan2(fcy - cy, fcx - cx); ex, ey = cx + math.cos(ang) * gw * 0.55, cy + math.sin(ang) * gh * 0.55
             ab = (ex - 75, ey - 75, ex + 75, ey + 75)
-            if not overlap(ab, fb, 6) and not overlap(ab, others[0], 0):
-                items.append({"t0": t0 + 0.12 * len(arts), "t1": t0 + d, "art": arrow(int(170 * max(sc, 0.8))), "x": ex, "y": ey,
-                              "rot": -math.degrees(ang), "enter": "pop", "edge": 0, "ph": 0, "noswing": True})
+            ar = {"t0": t0 + 0.12 * len(arts), "t1": t0 + d, "art": arrow(int(170 * max(sc, 0.8))), "x": ex, "y": ey,
+                  "rot": -math.degrees(ang), "enter": "pop", "edge": 0, "ph": 0, "noswing": True}
+            if not overlap(ab, fb, 6) and not overlap(ab, others[0], 0) and not outside_safe(rest_box(ar)):
+                items.append(ar)
         sfx.append([t0, "ding" if "pop" in bt else ("whoosh" if enter == "slide" else ("tick" if len(sfx) % 2 else "pop"))])
         print(f"{t0:6.2f}-{t0 + d:5.2f}  {zn:3s} ({cx},{cy}) x{sc:.2f} {enter:5s}  "
               f"{bt.get('pop') or ' + '.join(str(list(i.values())[0]) for i in bt['items'])}{' + arrow' if bt.get('arrow') else ''}")
@@ -382,12 +426,28 @@ def main():
     for a in anims:
         sfx += [[a.t0, "swell"], [a.t1, "whoosh"]]                  # swell rises into the iris, whoosh back to the face
         print(f"{a.t0:6.2f}-{a.t1:5.2f}  ANIM {a.s.get('scene') or '+'.join(s['type'] for s in a.s['scenes'])} ({layout})")
+    bad = [(it, outside_safe(rest_box(it))) for it in items]
+    bad = [(it, w) for it, w in bad if w]
+    for it, w in bad:
+        print(f"STOP {it['t0']:.2f} s element outside the safe box: {w}")
+    if bad:
+        print("visuals: elements outside the safe box: smaller sizes, shorter labels or another \"zone\" in visuals.json"); sys.exit(3)
     changes = sorted([i["t0"] for i in items] + [c.t for c in cuts] + [c.t + c.d for c in cuts])
     still = [(a, b) for a, b in zip([0] + changes, changes + [dur]) if b - a > 2.2]
     print("pace - still stretches over 2.2 s:", ", ".join(f"{a:.1f}-{b:.1f}" for a, b in still) or "none")
     json.dump(sfx if cfg.get("sfx") else [], open(os.path.splitext(out)[0] + "_sfx.json", "w"))
     json.dump({"dropped": dropped, "still_over_2_2": [[round(a, 2), round(b, 2)] for a, b in still]}, open("visuals_report.json", "w"), ensure_ascii=False)
 
+    if os.environ.get("RS_VISUALS_PLAN_ONLY"):
+        print("plan only: nothing rendered"); return
+    BG = cfg.get("bgswap")
+    seg_tool = ""
+    if BG:                                                    # checked before any frame is decoded
+        seg_tool, why = C.personseg()
+        if not seg_tool:
+            C.fail("bgswap: " + why, 4)
+        if not Path(BG.get("image", "")).exists():
+            C.fail(f"bgswap: no photo {BG.get('image')!r} in the job folder (reel-tool bgphoto <job> <image> prepares it)", 4)
     import shutil
     fd = Path("_fonts"); fd.mkdir(exist_ok=True)
     if FONT and not (fd / Path(FONT).name).exists():
@@ -418,6 +478,40 @@ def main():
             M = np.float32([[z, 0, cx_ * (1 - z) + sx_ * sx], [0, z, cy_ * (1 - z) + sy_ * sy]])
             return down(cv2.warpAffine(f_, M, (BW, BH), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REFLECT))
         return down(f_).copy()
+    if BG:                                                    # the speaker's matte on the real base frames of t0..t1, cached
+        import hashlib
+        N0, N1 = int(round(BG["t0"] * FPS)), int(round(BG["t1"] * FPS)) - 1
+        key_ = hashlib.sha1(((Path("cuts.json").read_text(encoding="utf-8") if Path("cuts.json").exists() else "") +
+                             f"{N0},{N1}").encode()).hexdigest()[:10]
+        bd = Path("_bgswap") / key_; din, dout = bd / "in", bd / "out"
+        if not (dout.is_dir() and len(list(dout.glob("*.png"))) >= N1 - N0 + 1):
+            din.mkdir(parents=True, exist_ok=True)
+            r = subprocess.run([FF, "-v", "error", "-y", "-i", src, "-vf", f"select='between(n\\,{N0}\\,{N1})',scale={W}:{H}:flags=area",
+                                "-fps_mode", "passthrough", "-start_number", str(N0), str(din / "%06d.png")], capture_output=True, text=True)
+            if r.returncode:
+                C.fail("bgswap: frames could not be read: " + r.stderr[-300:])
+            r = subprocess.run([seg_tool, str(din), str(dout)], capture_output=True, text=True)
+            if r.returncode:
+                C.fail("bgswap: the person cut-out failed: " + (r.stderr or r.stdout)[-300:])
+            shutil.rmtree(din, ignore_errors=True)
+        bgimg = np.array(Image.open(BG["image"]).convert("RGB").resize((BW, BH), Image.LANCZOS)).astype(np.float32)
+        fe = float(BG.get("fade", 0.4)) * FPS
+        print(f"bgswap: frames {N0}-{N1} ({BG['t0']}-{BG['t1']} s), photo {BG['image']}")
+
+    def bgswap(big_, n_):
+        """the photo behind the speaker: matte from Apple Vision, softened, faded in and out at the ends of t0..t1"""
+        if not BG or not N0 <= n_ <= N1:
+            return big_
+        m = cv2.imread(str(dout / f"{n_:06d}.png"), cv2.IMREAD_GRAYSCALE)
+        if m is None:
+            return big_
+        m = cv2.GaussianBlur(cv2.resize(m, (BW, BH), interpolation=cv2.INTER_LINEAR), (0, 0), 1.5 * sx_).astype(np.float32)[..., None] / 255
+        k_ = min(1.0, (N1 + 1 - n_) / fe) if fe else 1.0
+        if N0 > 0 and fe:
+            k_ = min(k_, (n_ - N0 + 1) / fe)
+        a_ = 1 - k_ * (1 - m)
+        return (big_ * a_ + bgimg * (1 - a_)).astype(np.uint8)
+
     n = 0; cf = cut_frames(src); fr = {}; eof = None
 
     def fill(upto):                                           # frames n-2 .. n+2 stay in memory for the cut blends
@@ -435,7 +529,7 @@ def main():
             break
         for k_ in [k_ for k_ in fr if k_ < n - 2]:
             del fr[k_]
-        big = soft_cut(fr, n, cf)                             # base-size frame (4K in v2)
+        big = bgswap(soft_cut(fr, n, cf), n)                  # base-size frame (4K in v2), the photo behind him where asked
         t = n / FPS; c = in_cut(t); an = in_anim(t)
         if an:
             if layout == "full":                              # engine clip (RGBA): iris in from the face, zoom out into it

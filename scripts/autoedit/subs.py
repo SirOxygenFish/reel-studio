@@ -98,9 +98,10 @@ HOLD_AFTER = 0.35       # ... otherwise it stays this long after its last word
 LINE_GAP = 0.05         # a line ends this long before the next one starts
 LEAD_IN = 0.05          # the first word of a line shows this early
 
-MAXS, AVAIL = 112, 880  # subtitle font size cap and usable width (1080 - 2 x 100); configure() may change MAXS
+MAXS, AVAIL = 112, 860  # subtitle font size cap and usable width; lines centre on x 510 (margins 40 / 100), clear of
+                        # Instagram's right-side buttons; textsafe.fit measures the real pixels. configure() may change MAXS
 TWO_LINES_BELOW = 96    # below this size a line is split in two, balanced
-TITLE_SIZE, TITLE_MIN, TITLE_AVAIL = 128, 72, 980
+TITLE_SIZE, TITLE_MIN, TITLE_AVAIL = 128, 72, 900   # a first estimate; textsafe.fit measures the real pixels
 YEL, WHT = "&H0076F1FF&", "&H00FFFFFF&"
 STYLE = dict(C.DEFAULT_SUBS)
 SMALL_BY_LANG = {"ru": SMALL_RU, "be": SMALL_RU, "uk": SMALL_UK, "pl": SMALL_PL, "en": SMALL_EN, "de": SMALL_DE, "es": SMALL_ES,
@@ -316,7 +317,7 @@ ScaledBorderAndShadow: yes
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Title,{name},{TITLE_SIZE},{c(st["title_color"])},{c(st["title_color"])},{c(st["title_outline_color"])},&H90000000,0,0,0,0,100,100,0,0,1,{st["title_outline"]},{st["title_shadow"]},8,50,50,{st["title_margin_v"]},{enc}
-Style: Sub,{name},{MAXS},{c(st["color"])},{c(st["color"])},{c(st["outline_color"])},&H90000000,0,0,0,0,100,100,0,0,1,{st["outline"]},{st["shadow"]},2,60,60,{st["margin_v"]},{enc}
+Style: Sub,{name},{MAXS},{c(st["color"])},{c(st["color"])},{c(st["outline_color"])},&H90000000,0,0,0,0,100,100,0,0,1,{st["outline"]},{st["shadow"]},2,40,100,{st["margin_v"]},{enc}
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text

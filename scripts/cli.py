@@ -16,7 +16,10 @@ Job, in order:
   jump <job> | bestcut <job> K        gesture check at the joins
   skit-pauses <job> [--apply]         shorten long skit pauses at calm frames
   sheets <job>                        qf/eyes.jpg, qf/mouth.jpg to look at
-  subs <job> --title "a|b" ...        subtitles and title
+  subs <job> --title "a|b" ...        subtitles and title (fitted into the safe box; refuses another Reel's title)
+  textsafe <job> [--fit]              title and subtitles measured in real pixels against the safe box
+  anchors <job> [--pin]               keep visuals.json times and "@N" refs on their words through recuts
+  bgphoto <job> <image> [--clean ...] a photo prepared to stand behind the speaker (bgswap, macOS)
   scene-kit                           prints the scene API (for writing bespoke scenes)
   scene-list [word]                   stock + library scenes, with what each one is
   scene-show <type>                   the code of a library scene
@@ -37,7 +40,7 @@ Other:
   clean [job|--all]   remove render caches of finished jobs (automatic after deliver)
   brand ...           see brand.py
   doctor [--full]     check everything (tool paths, Whisper backend, camera)
-  selftest [clip] [--seconds 10]   the 1.4 checks end to end on a short piece of a clip (or a generated one)
+  selftest [clip] [--seconds 10]   the 1.4 and 1.5 checks end to end on a short piece of a clip (or a generated one)
   config [key value]  show or change the user config
   upload-page         phone upload page (prints the link if it already runs)
   phone-link [--start] [--open]   the phone link + QR code (phone-link.html in the data dir)
@@ -59,7 +62,7 @@ import common as C
 MODS = {"scan": "scan", "analyze": "autocut", "brief": "brief", "recut": "recut", "stutter": "stutter_check", "subs": "make_subs", "render": "render",
         "gate": "gate", "deliver": "deliver", "voice": "voice_chain", "emoji": "emoji_png", "brand": "brand", "doctor": "doctor", "preview": "preview",
         "faceless": "faceless", "upload-page": "upload", "scene-list": "scenes", "scene-kit": "scenes", "pieces": "scenes", "status": "scenes", "config": "scenes", "scene-show": "scenes", "ring": "scenes", "vote": "vote", "wordcheck": "wordcheck", "clean": "clean", "icon": "scenes", "stabilize": "stabilize", "skit-pauses": "skit_pauses",
-        "gaze": "gaze", "repeats": "repeats", "selftest": "selftest",
+        "gaze": "gaze", "repeats": "repeats", "selftest": "selftest", "textsafe": "textsafe", "anchors": "anchors", "bgphoto": "bgphoto",
         "phone-link": "phone", "autostart": "autostart", "tutorials": "tutorials", "savereel": "savereel"}
 
 
