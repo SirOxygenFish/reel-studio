@@ -40,7 +40,7 @@ DATA = data_dir()
 ENVD = DATA / "env"
 os.environ.setdefault("HF_HOME", str(ENVD / "hf"))      # the Whisper model lives in the data dir too, not in ~/.cache
 CONFIG_FILE = DATA / "config.json"
-BRANDS = DATA / "brands"
+BRANDS = Path(os.environ.get("RS_BRANDS") or DATA / "brands")    # RS_BRANDS: a replay keeps its brand, theme and variety ledger apart
 USER_LIB = DATA / "library"
 INPUTS_LEDGER = DATA / "inputs_ledger.json"
 JOBS_LEDGER = DATA / "jobs_ledger.json"

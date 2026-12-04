@@ -56,6 +56,11 @@ def main(argv):
     C.save_json(C.JOBS_LEDGER, jl)
     C.save_json("delivery.json", {"name": name, "file": str(dst), "seconds": G.get("duration"), "lufs": G.get("lufs"), "motion": G.get("motion"), "bespoke": G.get("bespoke")})
     print(f"delivered: {dst}\nlength {G.get('duration'):.1f} s, loudness {G.get('lufs')} LUFS")
+    try:                                                     # every decision of this Reel, for reel-tool replay
+        import recipe
+        recipe.write(job)
+    except Exception as e:
+        print(f"note  recipe.json not written: {e}")
     import clean                                            # older finished jobs give their render caches back
     clean.auto(quiet=False)
 

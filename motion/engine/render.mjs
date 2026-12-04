@@ -45,7 +45,7 @@ function findBrowser() {
 // ---------- page assembly ----------
 function themeFile(name) {                                     // a brand profile in the data dir, a bundled theme, or a path
   const n = name || 'default';
-  const c = [path.join(DATA, 'brands', n, 'theme.json'), path.join(ROOT, 'themes', n + '.json'), rel(n)];
+  const c = [path.join(process.env.RS_BRANDS || path.join(DATA, 'brands'), n, 'theme.json'), path.join(ROOT, 'themes', n + '.json'), rel(n)];
   const f = c.find(p => p && fs.existsSync(p));
   if (!f) throw new Error('theme not found: ' + n);
   return f;

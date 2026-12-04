@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.1 (unreleased)
+
+Replay: every Reel can be rebuilt from its recipe with no Claude step, so the engine can be tested on any computer.
+
+- **Recipe:** `reel-tool deliver` writes `recipe.json` in the job folder (`reel-tool recipe <job>` any time): the source clips by name, size and sha256; the cut in source seconds with joins, fades, mutes and the approved words; the brief, title, subtitles settings, stickers, hybrid segments with scene text and word anchors; the job's bespoke scenes, library scenes it uses, photos and the brand folder (embedded); the reviews; the render settings and the hardware it was made on; the result (length, sha256, loudness, gate rows, final transcript)
+- **Replay:** `reel-tool replay <recipe.json> [--source FILE] [--profile low|mid|high] [--out DIR]` writes the job from the recipe into a folder of its own and runs every machine step (pieces, wordcheck, stutter, joins, clicks, gaze, subs, render, repeats, gate) in plain Python on Windows, Linux and macOS. `timings.json`: seconds and peak RAM of the whole process tree per stage. Nothing of the user's config, brands, ledgers or library is touched (`RS_BRANDS` keeps the replay's brand, theme and variety ledger apart)
+- **Golden compare:** `--compare golden.mp4` (or `--save-golden` to make one): length within 0.1 s, the same cut count, SSIM of 12 frames, loudness within 0.5 LU, no new clicks at the joins, every gate row that passed for the golden, and the final transcript (a smaller Whisper model may mishear more; the check allows for it). Exit 0 PASS, 2 FAIL
+- **Sample:** `reel-tool replay --sample` runs the bundled 11 s synthetic clip against its golden file as an engine self-test
+- psutil joins the Python packages (peak RAM of a replay)
+
 ## 1.5.0 (2026-12-04)
 
 Text that stays where Instagram leaves it visible, visuals that stay on their words through recuts, and a photo behind the speaker.

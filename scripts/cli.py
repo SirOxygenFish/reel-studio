@@ -38,6 +38,8 @@ Other:
   emoji name | --find word
   icon --find word    Phosphor / Tabler icon names for scenes
   clean [job|--all]   remove render caches of finished jobs (automatic after deliver)
+  recipe <job>        recipe.json: every decision of a finished job (written by deliver)
+  replay <recipe.json> [--profile low|mid|high] [--compare golden.mp4]   rebuild a Reel from its recipe, no Claude step; timings + compare
   brand ...           see brand.py
   doctor [--full]     check everything (tool paths, Whisper backend, camera)
   selftest [clip] [--seconds 10]   the 1.4 and 1.5 checks end to end on a short piece of a clip (or a generated one)
@@ -63,7 +65,7 @@ MODS = {"scan": "scan", "analyze": "autocut", "brief": "brief", "recut": "recut"
         "gate": "gate", "deliver": "deliver", "voice": "voice_chain", "emoji": "emoji_png", "brand": "brand", "doctor": "doctor", "preview": "preview",
         "faceless": "faceless", "upload-page": "upload", "scene-list": "scenes", "scene-kit": "scenes", "pieces": "scenes", "status": "scenes", "config": "scenes", "scene-show": "scenes", "ring": "scenes", "vote": "vote", "wordcheck": "wordcheck", "clean": "clean", "icon": "scenes", "stabilize": "stabilize", "skit-pauses": "skit_pauses",
         "gaze": "gaze", "repeats": "repeats", "selftest": "selftest", "textsafe": "textsafe", "anchors": "anchors", "bgphoto": "bgphoto",
-        "phone-link": "phone", "autostart": "autostart", "tutorials": "tutorials", "savereel": "savereel"}
+        "phone-link": "phone", "autostart": "autostart", "tutorials": "tutorials", "savereel": "savereel", "recipe": "recipe", "replay": "replay"}
 
 
 def main():

@@ -15,7 +15,7 @@ ENV = C.ENVD; STATE = ENV / "setup_state.json"
 PINS = json.load(open(C.ROOT / "scripts" / "pins.json", encoding="utf-8"))
 OS = "windows" if C.IS_WIN else "mac" if sys.platform == "darwin" else "linux"
 UV = ENV / "uv" / ("uv.exe" if C.IS_WIN else "uv")
-PY_PKGS = ["numpy<3", "scipy", "pillow", "opencv-python-headless>=4.8", "faster-whisper==1.2.1", "av>=11,<17", "resvg_py==0.5.0", "huggingface_hub", "segno==1.6.1"]
+PY_PKGS = ["numpy<3", "scipy", "pillow", "opencv-python-headless>=4.8", "faster-whisper==1.2.1", "av>=11,<17", "resvg_py==0.5.0", "huggingface_hub", "segno==1.6.1", "psutil"]
 DF_PKGS = ["torch", "torchaudio", "loguru", "appdirs", "packaging", "requests", "sympy"]
 DF_NODEPS = ["deepfilternet==0.5.6", "deepfilterlib==0.5.6"]       # their numpy<2 pin is stale; numpy 2 works
 GPU_PKGS = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12==9.*"]

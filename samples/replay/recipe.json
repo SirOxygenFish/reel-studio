@@ -1,0 +1,420 @@
+{
+ "recipe": 1,
+ "made": "2026-12-04T23:43:53",
+ "job_name": "2026-12-04_2338_sample",
+ "sources": [
+  {
+   "name": "sample.mp4",
+   "size": 345890,
+   "sha256": "dabcc5860c0877fb2a99c9e04e5f696e7930a0c9d61149c71e8733163b8ee99f",
+   "duration": 13.694438
+  }
+ ],
+ "job": {
+  "lang": "en",
+  "format": "face",
+  "brand": null,
+  "skit": false,
+  "voices": {
+   "voices": 1,
+   "low_hz": 176,
+   "high_hz": 190,
+   "minor_share": 0.25,
+   "ratio": 1.08,
+   "assign": null
+  },
+  "user_request": "",
+  "retake_of": null,
+  "stabilized": []
+ },
+ "brand": "default",
+ "cut": {
+  "lang": "en",
+  "skit": false,
+  "pieces": [
+   {
+    "a": 0.0,
+    "b": 1.9667,
+    "joint": "clip",
+    "words": [
+     [
+      0.0,
+      0.14,
+      "This",
+      0.837
+     ],
+     [
+      0.14,
+      0.26,
+      "is",
+      0.999
+     ],
+     [
+      0.26,
+      0.38,
+      "the",
+      0.991
+     ],
+     [
+      0.38,
+      0.6,
+      "Reel",
+      0.766
+     ],
+     [
+      0.6,
+      0.88,
+      "Studio",
+      0.974
+     ],
+     [
+      0.88,
+      1.4,
+      "sample.",
+      0.998
+     ]
+    ],
+    "src": 0
+   },
+   {
+    "a": 3.508,
+    "b": 5.9747,
+    "joint": "jump",
+    "words": [
+     [
+      3.608,
+      3.658,
+      "the",
+      0.521
+     ],
+     [
+      3.658,
+      3.858,
+      "long",
+      0.994
+     ],
+     [
+      3.858,
+      4.138,
+      "pause",
+      0.976
+     ],
+     [
+      4.138,
+      4.438,
+      "before",
+      0.995
+     ],
+     [
+      4.438,
+      4.778,
+      "this",
+      0.995
+     ],
+     [
+      4.778,
+      4.998,
+      "line",
+      0.998
+     ],
+     [
+      4.998,
+      5.258,
+      "gets",
+      0.997
+     ],
+     [
+      5.258,
+      5.538,
+      "cut.",
+      0.674
+     ]
+    ],
+    "src": 0
+   },
+   {
+    "a": 6.388,
+    "b": 9.8547,
+    "joint": "jump",
+    "words": [
+     [
+      6.53,
+      6.59,
+      "Then",
+      0.603
+     ],
+     [
+      6.59,
+      6.83,
+      "come",
+      0.978
+     ],
+     [
+      6.83,
+      6.99,
+      "the",
+      0.99
+     ],
+     [
+      6.99,
+      7.33,
+      "subtitles,",
+      0.942
+     ],
+     [
+      7.75,
+      8.03,
+      "a",
+      0.98
+     ],
+     [
+      8.03,
+      8.39,
+      "title,",
+      0.994
+     ],
+     [
+      8.53,
+      8.81,
+      "and",
+      0.997
+     ],
+     [
+      8.81,
+      9.01,
+      "one",
+      0.939
+     ],
+     [
+      9.01,
+      9.29,
+      "sticker.",
+      0.999
+     ]
+    ],
+    "fade_out": 0.03,
+    "soft_out": true,
+    "src": 0
+   },
+   {
+    "a": 10.152,
+    "b": 13.3187,
+    "joint": "jump",
+    "words": [
+     [
+      10.27,
+      10.342,
+      "and",
+      0.735
+     ],
+     [
+      10.342,
+      10.402,
+      "the",
+      0.997
+     ],
+     [
+      10.402,
+      10.662,
+      "voice",
+      0.871
+     ],
+     [
+      10.662,
+      10.842,
+      "is",
+      0.997
+     ],
+     [
+      10.842,
+      11.122,
+      "cleaned",
+      0.86
+     ],
+     [
+      11.122,
+      11.322,
+      "to",
+      0.996
+     ],
+     [
+      11.322,
+      11.582,
+      "minus",
+      0.194
+     ],
+     [
+      11.582,
+      12.022,
+      "fourteen",
+      0.953
+     ],
+     [
+      12.022,
+      12.642,
+      "loudness.",
+      0.993
+     ]
+    ],
+    "src": 0
+   }
+  ]
+ },
+ "edit": {
+  "title": [
+   "Reel Studio",
+   "sample"
+  ],
+  "title_end": 3.5
+ },
+ "visuals": {
+  "beats": [
+   {
+    "t": 5.2,
+    "items": [
+     {
+      "emoji": "sparkles",
+      "size": 220
+     },
+     {
+      "label": "ONE STICKER"
+     }
+    ],
+    "arrow": true
+   }
+  ],
+  "sfx": true
+ },
+ "brief": "# Job brief: 2026-12-04_2338_sample\n\n## Request\n- User said: edit this sample clip (replay fixture)\n- Report language: en\n- Notes next to the clips:\n- none\n\n## Inputs\n- Picked: newest unused batch\n- sample.mp4: 13.69 s, 1080x1920, 30.0 fps, device unknown\n- Duplicates skipped: none\n- Retake of an earlier Reel: no\n- Photos next to the clips: 0\n\n## What was detected\n- Language: en\n- Speech: 13.7 s raw -> 10.533333333333333 s kept, 4 pieces\n- Voices: 1 (176 / 190 Hz)\n- Room floor of the clips: -90.2 dBFS\n- Brand profiles: none, the neutral default look is used\n\n## Decisions\n- Format: face\n- Brand: default\n- Subtitle language: en (what is spoken)\n- Voice: normal\n- Output name: Reel Studio sample\n- Title: Reel Studio | sample\n- Title ends at: 3.5\n\n## Cut rules\n- Keep the last complete clean take of every sentence; false starts, spoken notes to self and fillers go\n- Pauses: tightened: edges 0.12/0.15 s, silences >= 0.36 s cut to 0.3 s, last piece +0.55 s\n- Stutter: both passes (gap 0.12 and 0.04); every confirmed flag cut; the same on the final\n- Eyes on camera for every kept piece; waiting-face check on every pause over 0.35 s\n- Never cut through a gesture in a skit; a skit ends when the motion settles\n\n## Visual plan (one line per sentence: FACE or ANIM, and the metaphor)\nAll on the face (a short sample).\n\n## Checks to pass before delivery\nreel-tool gate 2026-12-04_2338_sample: format, motion >= 1.5, no dead stretches, safe zones, circles, variety, only spoken words on screen, no claims, loudness -14 LUFS, stutter 0, no repeated phrases, eye and waiting-face reviews, visual review.\n\n## Defaults taken (list every assumption for the final report)\nnone\n",
+ "anchors": null,
+ "reviews": {
+  "eyes": "synthetic face, no eyes to check",
+  "eyes_at": 1796424185.633661,
+  "mouth": "synthetic face, no mouth movement",
+  "mouth_at": 1796424185.84051,
+  "visual": "sheet: title, subs inside the box, sticker beat placed",
+  "visual_at": 1796424186.0473862
+ },
+ "config": {
+  "quality": "v2",
+  "camera": "normal",
+  "safe_box": {},
+  "whisper_model": "large-v3",
+  "whisper_backend": "auto",
+  "render_workers": "auto",
+  "voice": {
+   "atten_db": "auto"
+  },
+  "subtitle_language": "auto"
+ },
+ "files": {},
+ "too_big": [],
+ "hardware": {
+  "os": "Darwin",
+  "os_version": "27.2.0",
+  "arch": "arm64",
+  "cpus": 10,
+  "python": "3.11.18",
+  "plugin": "1.5.0",
+  "ram_gb": 24.0,
+  "cpu": "Apple M4",
+  "gpu": "Apple GPU",
+  "whisper": "mlx",
+  "ffmpeg": "9.0.2-https://www.martin-riedl.de"
+ },
+ "result": {
+  "duration": 11.066,
+  "sha256": "b7195c8ce2fabb67396e1a2d7c93774460811126ccd4894965bd2abf66907b68",
+  "pieces": 4,
+  "lufs": -14.1,
+  "words": "This is the Reel Studio sample. the long pause before this line gets cut. Then come the subtitles, a title, and one sticker. and the voice is cleaned to minus fourteen loudness.",
+  "final_transcript": "This is the real studio sample. The long pause before this line gets cut. Then come the subtitles. A title. And one sticker. And the voices clean to minus 14 loudness.",
+  "gate": [
+   {
+    "check": "format",
+    "ok": true
+   },
+   {
+    "check": "colour BT.709",
+    "ok": true
+   },
+   {
+    "check": "title and subtitles inside the safe box",
+    "ok": true
+   },
+   {
+    "check": "no dropped stickers or pops",
+    "ok": true
+   },
+   {
+    "check": "no word lost in the cut",
+    "ok": true
+   },
+   {
+    "check": "no health or income claims on screen",
+    "ok": true
+   },
+   {
+    "check": "no long dashes on screen",
+    "ok": true
+   },
+   {
+    "check": "loudness",
+    "ok": true
+   },
+   {
+    "check": "voice chain",
+    "ok": true
+   },
+   {
+    "check": "stutter passes on the cut",
+    "ok": true
+   },
+   {
+    "check": "stutter passes on the final",
+    "ok": true
+   },
+   {
+    "check": "no repeated phrases",
+    "ok": true
+   },
+   {
+    "check": "speech matches the cut",
+    "ok": true
+   },
+   {
+    "check": "joins in room noise",
+    "ok": true
+   },
+   {
+    "check": "no mouth clicks in pauses",
+    "ok": true
+   },
+   {
+    "check": "no hidden restarts (word by word)",
+    "ok": true
+   },
+   {
+    "check": "look-aways covered",
+    "ok": true
+   },
+   {
+    "check": "title off the eyes",
+    "ok": true
+   },
+   {
+    "check": "eye check",
+    "ok": true
+   },
+   {
+    "check": "waiting-face check",
+    "ok": true
+   },
+   {
+    "check": "visual review",
+    "ok": true
+   }
+  ],
+  "gate_pass": true
+ }
+}
