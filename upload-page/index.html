@@ -385,7 +385,7 @@ $('send').addEventListener('click', async () => {
 
 // ---- upload: ask the computer what it already has, send the rest as ONE streaming request; only if that breaks,
 //      go on in 16 MB pieces from the byte the computer has, retrying by itself ----
-const PAGE_VERSION = '1.5.0';                              // the server reads this; an old open tab reloads itself
+const PAGE_VERSION = '1.5.1';                              // the server reads this; an old open tab reloads itself
 const PIECE = 16 * 1024 * 1024, MAX_TRIES = 12;
 const STALL_MS = 15000, STALL_MAX = 60000;                 // no bytes moving for 15 s = hung (longer after repeated hangs)
 const ANSWER_MS = 8000;                                     // whole piece sent but no answer: ask the computer what it has

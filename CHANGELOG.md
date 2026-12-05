@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.5.1 (unreleased)
+## 1.5.1 (2026-12-05)
 
-Replay: every Reel can be rebuilt from its recipe with no Claude step, so the engine can be tested on any computer.
+Replay: every Reel can be rebuilt from its recipe with no Claude step, so the engine can be tested on any computer. The first replays on clean Ubuntu 24.04 and Windows 11 machines (CPU only, three hardware sizes) found three bugs that stopped a newcomer's install or first render; all three are fixed here, with two README gaps. Results: the sample and a real 60 s hybrid Reel replay to PASS on Ubuntu and Windows at every size (one low-end Windows run: two gate rows flagged by Whisper small's false alarms).
 
 - **Recipe:** `reel-tool deliver` writes `recipe.json` in the job folder (`reel-tool recipe <job>` any time): the source clips by name, size and sha256; the cut in source seconds with joins, fades, mutes and the approved words; the brief, title, subtitles settings, stickers, hybrid segments with scene text and word anchors; the job's bespoke scenes, library scenes it uses, photos and the brand folder (embedded); the reviews; the render settings and the hardware it was made on; the result (length, sha256, loudness, gate rows, final transcript)
 - **Replay:** `reel-tool replay <recipe.json> [--source FILE] [--profile low|mid|high] [--out DIR]` writes the job from the recipe into a folder of its own and runs every machine step (pieces, wordcheck, stutter, joins, clicks, gaze, subs, render, repeats, gate) in plain Python on Windows, Linux and macOS. `timings.json`: seconds and peak RAM of the whole process tree per stage. Nothing of the user's config, brands, ledgers or library is touched (`RS_BRANDS` keeps the replay's brand, theme and variety ledger apart)
