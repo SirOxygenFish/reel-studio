@@ -45,6 +45,8 @@ If `claude --version` says the command is not found (the desktop app alone does 
   irm https://claude.ai/install.ps1 | iex
   ```
 
+On Windows, if a new PowerShell window still says `claude` is not recognized, the installer could not add its folder to your PATH. It names that folder under "Setup notes": add it to your user PATH (Start, type "environment variables", edit the user `Path`, New, paste the folder), then open a new PowerShell window.
+
 Then run these two lines in a terminal:
 
 ```bash

@@ -10,6 +10,8 @@ Replay: every Reel can be rebuilt from its recipe with no Claude step, so the en
 - **Sample:** `reel-tool replay --sample` runs the bundled 11 s synthetic clip against its golden file as an engine self-test
 - psutil joins the Python packages (peak RAM of a replay)
 - **Fixed (Windows):** on a new Windows without the Microsoft Visual C++ runtime, torch and faster-whisper could not load ("Could not find module ... ctranslate2.dll"): every speech step and the voice chain failed, although setup said it was done. Setup's new `vcruntime` stage puts a private copy of the runtime DLLs (the msvc-runtime wheel) next to its own Python, with no administrator rights; doctor points to `reel-tool setup --only vcruntime`. Found by the first replay on a clean Windows 11
+- **Fixed (Windows):** setup stopped at once with `unzip: command not found` when Git for Windows came without unzip (Git 2.56 from git-scm.com): the uv download is now unpacked with Windows' own tar.exe, or PowerShell
+- README (Windows): `claude` not recognized after the CLI installer (its folder not on PATH): how to add it
 - README (Windows): what to do when winget answers `0x8a15000f` on a brand-new Windows (download Git from git-scm.com)
 - **Fixed (Linux):** on Ubuntu 23.10+ (AppArmor blocks the user namespaces Chrome's sandbox needs) the animation engine's browser never started and every hybrid render failed with "visuals failed". The engine now checks once and runs the browser with `--no-sandbox` there (it opens only its own local pages); `reel-tool doctor` has a "browser starts" row. Found by the first replay on a clean Ubuntu 24.04
 

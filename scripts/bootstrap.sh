@@ -31,7 +31,12 @@ if [ ! -x "$UV" ]; then
   curl -fsSL --retry 3 -o "$ENVD/uv/$UV_ASSET" "https://github.com/astral-sh/uv/releases/download/$UV_VER/$UV_ASSET"
   sha_ok "$ENVD/uv/$UV_ASSET" "$UV_SHA"
   case "$UV_ASSET" in
-    *.zip) (cd "$ENVD/uv" && unzip -oq "$UV_ASSET") ;;
+    *.zip)   # Windows: Git for Windows may not ship unzip; Windows' own tar.exe (bsdtar) reads zip, PowerShell as the last resort
+      WTAR=/c/Windows/System32/tar.exe; [ -n "$SYSTEMROOT" ] && WTAR="$(cygpath -u "$SYSTEMROOT")/System32/tar.exe"
+      if command -v unzip >/dev/null; then (cd "$ENVD/uv" && unzip -oq "$UV_ASSET")
+      elif [ -x "$WTAR" ]; then (cd "$ENVD/uv" && "$WTAR" -xf "$UV_ASSET")
+      else powershell -NoProfile -Command "Expand-Archive -Force -LiteralPath '$(cygpath -w "$ENVD/uv/$UV_ASSET")' -DestinationPath '$(cygpath -w "$ENVD/uv")'"
+      fi ;;
     *) tar -xzf "$ENVD/uv/$UV_ASSET" -C "$ENVD/uv" --strip-components=1 ;;
   esac
   rm -f "$ENVD/uv/$UV_ASSET"
