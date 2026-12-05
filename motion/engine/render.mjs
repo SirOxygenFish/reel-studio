@@ -155,10 +155,24 @@ if (flag('--html-only')) { console.log(page); process.exit(0); }
 
 // ---------- browser workers ----------
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+// Ubuntu 23.10+ (and others) forbid the unprivileged user namespaces Chrome's sandbox needs (AppArmor): the browser dies with
+// "No usable sandbox". Checked once per render; then it runs with --no-sandbox, which is fine here: it only ever opens the
+// engine's own local pages. RS_CHROME_NO_SANDBOX=1 forces it, =0 never.
+let NO_SANDBOX = process.env.RS_CHROME_NO_SANDBOX === '1' ? true : process.env.RS_CHROME_NO_SANDBOX === '0' ? false : null;
+function sandboxArgs(exe) {
+  if (process.platform !== 'linux') return [];
+  if (NO_SANDBOX === null) {
+    const r = spawnSync(exe, ['--headless', '--dump-dom', 'about:blank'], { timeout: 30000, encoding: 'utf8' });
+    NO_SANDBOX = r.status !== 0 && /sandbox/i.test((r.stderr || '') + (r.stdout || ''));
+    if (NO_SANDBOX) console.log('note  no usable browser sandbox on this Linux (AppArmor user-namespace rule): the browser runs with --no-sandbox (it opens only these local pages)');
+  }
+  return NO_SANDBOX ? ['--no-sandbox'] : [];
+}
+
 async function startWorker(k) {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), 'rm_prof_'));
   const exe = findBrowser();
-  const proc = spawn(exe, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run',
+  const proc = spawn(exe, [...sandboxArgs(exe), '--headless', '--remote-debugging-port=0', `--user-data-dir=${prof}`, '--no-first-run',
     '--no-default-browser-check', '--disable-extensions', '--mute-audio', '--hide-scrollbars', '--force-device-scale-factor=1',
     `--window-size=${W},${H}`, '--allow-file-access-from-files', '--disable-background-timer-throttling',
     '--disable-renderer-backgrounding', '--run-all-compositor-stages-before-draw', 'about:blank'],

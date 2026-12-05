@@ -62,6 +62,17 @@ def main(argv):
         cl = chrome_libs(ch[0])
         row("browser libraries", not cl or not cl[0], "all present" if not cl or not cl[0] else "missing " + ", ".join(cl[0][:6]),
             "sudo apt install -y " + " ".join(cl[1]) if cl and cl[1] else "install the libraries listed (ldd " + str(ch[0]) + ")")
+        if not cl or not cl[0]:                               # the libraries are there: does it start, and with its sandbox?
+            try:
+                r = subprocess.run([str(ch[0]), "--headless", "--dump-dom", "about:blank"], capture_output=True, text=True, timeout=30)
+                ok, sbx = r.returncode == 0, "sandbox" in (r.stderr + r.stdout).lower()
+                if not ok and sbx:
+                    r = subprocess.run([str(ch[0]), "--no-sandbox", "--headless", "--dump-dom", "about:blank"], capture_output=True, text=True, timeout=30)
+                row("browser starts", r.returncode == 0, "yes" if ok else "yes, without its sandbox (this Linux forbids it, e.g. Ubuntu 23.10+ AppArmor); "
+                    "the engine does the same by itself, it opens only its own local pages" if r.returncode == 0 else (r.stderr or "")[-160:],
+                    "ldd " + str(ch[0]) + " | grep 'not found'")
+            except (OSError, subprocess.SubprocessError) as e:
+                row("browser starts", False, str(e)[:120], "reel-tool setup --only chrome")
     for mod in ("faster_whisper", "cv2", "scipy", "PIL", "resvg_py", "segno", "torch", "df"):
         r = subprocess.run([sys.executable, "-c", f"import {mod}" if mod != "df" else "import sys,types\nb=types.ModuleType('torchaudio.backend');c=types.ModuleType('torchaudio.backend.common');c.AudioMetaData=object;b.common=c\nsys.modules.setdefault('torchaudio.backend',b);sys.modules.setdefault('torchaudio.backend.common',c)\nimport df.enhance"],
                            capture_output=True, text=True, env=C.run_env())

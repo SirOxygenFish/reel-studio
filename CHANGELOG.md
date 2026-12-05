@@ -9,6 +9,7 @@ Replay: every Reel can be rebuilt from its recipe with no Claude step, so the en
 - **Golden compare:** `--compare golden.mp4` (or `--save-golden` to make one): length within 0.1 s, the same cut count, SSIM of 12 frames, loudness within 0.5 LU, no new clicks at the joins, every gate row that passed for the golden, and the final transcript (a smaller Whisper model may mishear more; the check allows for it). Exit 0 PASS, 2 FAIL
 - **Sample:** `reel-tool replay --sample` runs the bundled 11 s synthetic clip against its golden file as an engine self-test
 - psutil joins the Python packages (peak RAM of a replay)
+- **Fixed (Linux):** on Ubuntu 23.10+ (AppArmor blocks the user namespaces Chrome's sandbox needs) the animation engine's browser never started and every hybrid render failed with "visuals failed". The engine now checks once and runs the browser with `--no-sandbox` there (it opens only its own local pages); `reel-tool doctor` has a "browser starts" row. Found by the first replay on a clean Ubuntu 24.04
 
 ## 1.5.0 (2026-12-04)
 
