@@ -431,6 +431,28 @@ def run_env() -> dict:
     return e
 
 
+def run_capped(cmd, timeout, env=None, cwd=None) -> tuple:
+    """(returncode or None on timeout, output text): output goes to a temp file, not a pipe (on Windows a browser left
+    behind by the child would keep a pipe open and block us), and on timeout the whole process tree is killed"""
+    import tempfile
+    with tempfile.TemporaryFile() as f:
+        p = subprocess.Popen(cmd, stdout=f, stderr=subprocess.STDOUT, env=env, cwd=cwd)
+        try:
+            rc = p.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            rc = None
+            try:
+                import psutil
+                for ch in psutil.Process(p.pid).children(recursive=True):
+                    ch.kill()
+            except Exception:
+                if IS_WIN:
+                    subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], capture_output=True)
+            p.kill(); p.wait()
+        f.seek(0)
+        return rc, f.read().decode("utf-8", "replace")
+
+
 def ff(*a, **kw):
     return subprocess.run([FF, "-hide_banner", "-nostdin", "-y", *a], capture_output=True, text=True, encoding="utf-8", errors="replace", **kw)
 

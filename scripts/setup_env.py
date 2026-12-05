@@ -280,12 +280,14 @@ def verify():
     a Whisper load, one second through the voice chain, an engine test render). Otherwise it stops loudly with each failure
     and its fix, and the stages behind them are marked not done, so running setup again redoes exactly those."""
     say("checking the installation (reel-tool doctor --full) ...")
-    r = subprocess.run([sys.executable, str(C.ROOT / "scripts" / "cli.py"), "doctor", "--full"], capture_output=True, text=True,
-                       env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"), encoding="utf-8", errors="replace")
-    out = r.stdout + r.stderr
+    rc, out = C.run_capped([sys.executable, str(C.ROOT / "scripts" / "cli.py"), "doctor", "--full"], 1200,
+                           env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
     fails = [ln for ln in out.splitlines() if ln.startswith("FAIL")]
     fixes = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("->")]
-    if r.returncode == 0 and not fails:
+    if rc is None:
+        fails.append("FAIL  the check itself did not finish in 20 min (last line: " + ((out.strip().splitlines() or ["none"])[-1])[:120] + ")")
+        fixes.append("-> run reel-tool doctor --full to see where it stops")
+    if rc == 0 and not fails:
         say("setup finished and checked: everything works. Next: /reel-brand (optional), then put clips in the folder and say /reel.")
         return
     s = state(); redo = set()

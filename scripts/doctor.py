@@ -148,10 +148,11 @@ def full_test():
         C.save_json(sb, {"theme": "default", "size": [1080, 1920], "t0": 0, "t1": 2.0, "words": str(tmp / "w.json"), "noMark": True,
                          "scenes": [{"type": "bigword", "lines": ["Reel", "Studio"], "hl": ["Studio"], "at": 0.1}]})
         C.save_json(tmp / "w.json", {"total": 2.0, "words": [[0.1, 0.6, "Reel"], [0.7, 1.4, "Studio."]]})
-        r = subprocess.run([C.node(), str(C.MOTION / "engine" / "render.mjs"), str(sb), "--out", str(tmp / "o.mkv"), "--alpha", "--workers", "2", "--report", str(tmp / "r.json")],
-                           capture_output=True, text=True, encoding="utf-8", errors="replace", env=C.run_env())
-        ok = r.returncode == 0 and (tmp / "o.mkv").exists()
-        row("engine test render", ok, (r.stdout.strip().splitlines() or [""])[-2 if ok else -1][:100], (r.stderr or r.stdout)[-300:])
+        rc, out = C.run_capped([C.node(), str(C.MOTION / "engine" / "render.mjs"), str(sb), "--out", str(tmp / "o.mkv"), "--alpha", "--workers", "2",
+                                "--report", str(tmp / "r.json")], 300, env=C.run_env())
+        ok = rc == 0 and (tmp / "o.mkv").exists()
+        row("engine test render", ok, "did not finish in 5 min: the headless browser did not answer" if rc is None else
+            (out.strip().splitlines() or [""])[-2 if ok else -1][:100], out[-300:] or "reel-tool setup --only chrome")
         C.ff("-f", "lavfi", "-i", "sine=frequency=220:duration=4", "-ar", "48000", "-ac", "1", str(tmp / "a.wav"))
         import voice_chain
         vr = voice_chain.run(str(tmp / "a.wav"), str(tmp / "b.wav"))
