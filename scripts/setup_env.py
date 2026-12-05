@@ -282,8 +282,17 @@ def verify():
     say("checking the installation (reel-tool doctor --full) ...")
     rc, out = C.run_capped([sys.executable, str(C.ROOT / "scripts" / "cli.py"), "doctor", "--full"], 1200,
                            env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"))
-    fails = [ln for ln in out.splitlines() if ln.startswith("FAIL")]
-    fixes = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("->")]
+    rows, cur = [], None                                      # each FAIL line with its own "->" fix line
+    for ln in out.splitlines():
+        if ln.startswith(("FAIL", "ok  ", "note")):
+            cur = [ln, []] if ln.startswith("FAIL") else None
+            if cur:
+                rows.append(cur)
+        elif cur and ln.strip().startswith("->"):
+            cur[1].append(ln.strip())
+    if any(r[0][4:].strip().startswith("browser libraries") for r in rows):   # the engine test only needs those libraries
+        rows = [r for r in rows if not r[0][4:].strip().startswith(("engine test", "browser starts"))]
+    fails = [r[0] for r in rows]; fixes = [f for r in rows for f in r[1]]
     if rc is None:
         fails.append("FAIL  the check itself did not finish in 20 min (last line: " + ((out.strip().splitlines() or ["none"])[-1])[:120] + ")")
         fixes.append("-> run reel-tool doctor --full to see where it stops")
@@ -303,7 +312,7 @@ def verify():
         say("  " + ln)
     for ln in dict.fromkeys(fixes):
         say("    " + ln)
-    say("Fix what is named above, then run setup again" + (f" (it redoes: {', '.join(sorted(redo))})." if redo else "."))
+    say("Fix what is named above, then run setup again" + (f" (it redoes: {', '.join(sorted(redo))})." if redo else " (it only checks again)."))
     sys.exit(3)
 
 

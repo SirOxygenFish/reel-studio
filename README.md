@@ -98,13 +98,13 @@ Paths with spaces and non-Latin letters (for example `C:\Users\Анна\Виде
    ```
 
 2. Run the two install lines and `/reel-setup` as above.
-3. Run `/reel-doctor`. The headless browser needs a few system libraries that a desktop usually has already. If any are missing, doctor prints one line to copy, for example:
+3. Setup ends by checking everything it installed. The headless browser needs a few system libraries that a desktop usually has already; a server or a minimal install may not. If any are missing, setup stops with "SETUP IS NOT COMPLETE" and one line to copy, for example:
 
    ```bash
    sudo apt install -y libnspr4 libnss3 libasound2t64
    ```
 
-   These are the only steps that use `sudo`, and you run them yourself.
+   Run it, then `/reel-setup` once more: it only checks again. These are the only steps that use `sudo`, and you run them yourself.
 
 With an NVIDIA card, install the normal NVIDIA driver from your distribution; setup brings its own CUDA libraries.
 
