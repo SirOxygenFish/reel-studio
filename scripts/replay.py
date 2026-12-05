@@ -14,9 +14,8 @@ runs as it would in a real job:
 Nothing touches the user's own config, brands, ledgers or library (RS_PROJECT and RS_BRANDS point into the replay folder).
 The eye / mouth / visual reviews come from the recipe (the picture itself is checked by --compare).
 
-Profiles (resources only, the picture settings come from the recipe):
-  low   1 piece at a time, Whisper small      mid   2 at a time, Whisper medium      high  auto, the recipe's Whisper model
-A smaller Whisper model is downloaded on first use (about 0.5 GB small, 1.5 GB medium). On a computer without a GPU, a
+Profiles: the hardware profiles of `reel-tool profile` (render workers, the 1080p intermediate on low, the Whisper check
+model), forced instead of detected. The words model (the recipe's whisper_model) judges every flag on every profile. On a computer without a GPU, a
 large model's stutter pass is capped at 30 min (--stage-cap stutter=SECONDS) and then runs again with Whisper medium; the
 cap is listed under "findings" in timings.json.
 
@@ -37,9 +36,9 @@ import numpy as np
 
 import common as C
 
-PROFILES = {"low": {"render_workers": "1", "whisper_model": "small"}, "mid": {"render_workers": "2", "whisper_model": "medium"},
-            "high": {}}
+PROFILES = {"low": {"profile": "low"}, "mid": {"profile": "mid"}, "high": {"profile": "high"}}   # hardware.py: workers, intermediate, check model
 STAGES = ["pieces", "wordcheck", "stutter", "joins", "clicks", "gaze", "subs", "render", "repeats", "gate"]
+GROUPS = [["pieces"], ["wordcheck", "stutter", "joins", "clicks", "gaze"], ["subs"], ["render"], ["repeats"], ["gate"]]
 CLI = C.ROOT / "scripts" / "cli.py"
 
 
@@ -371,11 +370,24 @@ def main(argv):
     T["whisper_model"] = model; T["cpu_only"] = cpu_only; T["caps"] = caps
     args = {"subs": ["--same-title"], "repeats": []}
     failed = None
-    for st in STAGES:
-        if st == "gate":
+    par = int(C.merged(C.load_json(out / "reel-studio.json", {}), {}).get("parallel_checks") or 0) or \
+        int(__import__("hardware").PROFILES[profile]["parallel_checks"])
+    T["parallel_checks"] = par
+    from concurrent.futures import ThreadPoolExecutor
+    for group in GROUPS:
+        group = [st for st in group if not (st == "stutter" and skit)]
+        if "gate" in group:
             reviews_from_recipe(R, job)
-        if st == "stutter" and skit:
+        if len(group) > 1:                                    # the cut checks read the cut, not each other: side by side
+            with ThreadPoolExecutor(par) as ex:
+                rs = list(ex.map(lambda st: run_stage(st, [py, str(CLI), st, str(job)] + args.get(st, []), out, env,
+                                                      out / "logs" / f"{st}.log", caps.get(st)), group))
+            T["stages"] += rs; C.save_json(out / "timings.json", T)
+            for r in rs:
+                if r.get("capped_at"):
+                    T.setdefault("findings", []).append(f"{r['stage']} capped after {r['capped_at']} s")
             continue
+        st = group[0]
         cap = caps.get(st)
         r = run_stage(st, [py, str(CLI), st, str(job)] + args.get(st, []), out, env, out / "logs" / f"{st}.log", cap)
         T["stages"].append(r); C.save_json(out / "timings.json", T)

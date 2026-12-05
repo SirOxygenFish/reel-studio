@@ -51,7 +51,10 @@ def hear(sess, x, db, gap, lang):
         segs, _ = sess._model.transcribe(np.concatenate([pad, x[a * 160:b * 160], pad]), language=lang, beam_size=5, vad_filter=False,
                                          condition_on_previous_text=False)
         txt = " ".join(s.text.strip() for s in segs)
-        heard += [(a / 100, norm(w)) for w in txt.split() if norm(w)]
+        ws = [norm(w) for w in txt.split() if norm(w)]
+        if len(ws) > max(4, 5 * (b - a) / 100):                # more than 5 words a second: Whisper looping, not speech
+            continue
+        heard += [(a / 100, w) for w in ws]
     return heard
 
 
@@ -90,7 +93,8 @@ def main(argv):
     db = 20 * np.log10(np.sqrt((x[:n].reshape(-1, 160).astype(np.float64) ** 2).mean(1)) + 1e-9)
     script = [norm(w[2]) for w in (C.load_json(job / "words.json", {}) or {}).get("words", []) if norm(w[2])]
     allhits, bad, said = [], 0, {}
-    with speech.WhisperSession(C.config().get("whisper_model", "large-v3")) as sess:
+    words_m, check_m = C.config().get("whisper_model", "large-v3"), C.check_model()
+    with speech.WhisperSession(check_m) as sess:
         for gap in gaps:
             heard = hear(sess, x, db, gap, lang); said[gap] = " ".join(h[1] for h in heard)
             hits = check(heard, script)
@@ -98,13 +102,22 @@ def main(argv):
                 h["gap"] = gap
                 if not any(o["words"] == h["words"] and abs(o["at"] - h["at"]) < 1 for o in allhits):
                     allhits.append(h)
+    todo = [h for h in allhits if not h["in_script"]]
+    if todo and check_m != words_m:                           # a smaller check model's REPEAT must be heard by the words model too
+        with speech.WhisperSession(words_m) as big:
+            for h in todo:
+                s0, s1 = max(0, int((h["at"] - 0.5) * 100)), min(len(db), int((h["at"] + 3.0) * 100))
+                sub = hear(big, x[s0 * 160:s1 * 160], db[s0:s1], h["gap"], lang)
+                again = [g for g in check(sub, script) if not g["in_script"] and (g["words"] == h["words"] or set(g["words"].split()) & set(h["words"].split()))]
+                if not again:
+                    h["in_script"] = True; h["dismissed"] = f"not heard by Whisper {words_m} (heard: {' '.join(w for _, w in sub)})"
             hw = [h[1] for h in heard]
             diff = [(op, " ".join(script[a:b]), " ".join(hw[c:d])) for op, a, b, c, d in
                     difflib.SequenceMatcher(None, script, hw, autojunk=False).get_opcodes() if op != "equal"]
             print(f"gap {gap:.2f}: {len(hw)} words heard / {len(script)} in the cut; differences: {diff[:12]}")
     for h in sorted(allhits, key=lambda h: h["at"]):
         bad += not h["in_script"]
-        print(f"{h['kind']:12s} {h['at']:6.2f}  {h['words']}  -> " + ("in the script" if h["in_script"] else "REPEAT"))
+        print(f"{h['kind']:12s} {h['at']:6.2f}  {h['words']}  -> " + (h["dismissed"] if h.get("dismissed") else "in the script" if h["in_script"] else "REPEAT"))
     st = Path(f).stat()
     C.save_json(job / "repeats.json", {"file": Path(f).name, "size": st.st_size, "mtime": st.st_mtime, "gaps": gaps, "hits": allhits,
                                        "repeats": bad, "heard": said})

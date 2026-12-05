@@ -33,7 +33,11 @@ ZTONE = ("zscale=w={w}:h={h}:filter=lanczos:t=linear:npl=230,format=gbrpf32le,zs
          "zscale=t=bt709:m=bt709:r=tv:d=error_diffusion,format=yuv420p")
 PLACEBO = ("libplacebo=w={w}:h={h}:tonemapping=bt.2390:colorspace=bt709:color_primaries=bt709:color_trc=bt709:range=tv:"
            "format=yuv420p")
-W2, H2 = 2 * W, 2 * H
+
+
+def base_size() -> tuple:
+    """the lossless intermediate: 2160x3840 (4K, v2) or 1080x1920 on the low profile (reel-tool config intermediate 4k|1080)"""
+    return (W, H) if C.intermediate() == "1080" else (2 * W, 2 * H)
 
 
 def face_x(path, sw, sh):
@@ -83,8 +87,10 @@ def src_matrix(path):
 
 
 def chain2(info, path, eng):
-    """v2: fps, then HDR -> SDR (libplacebo or zscale) or an explicit-matrix Lanczos scale, to 2160x3840 around the face"""
+    """v2: fps, then HDR -> SDR (libplacebo or zscale) or an explicit-matrix Lanczos scale, to the base size
+    (4K, or 1080p on the low profile) around the face"""
     sw, sh = info["width"], info["height"]; hdr = info["hdr"]
+    W2, H2 = base_size()
     ar = sw / sh if sh else 9 / 16
     if abs(ar - 9 / 16) <= 0.02:
         nw, nh, crop = W2, H2, ""
@@ -122,7 +128,8 @@ def piece_path(job, file, a, b, info, q="v2", p=None):
     n = C.piece_frames(a, b)
     eng = C.hdr_engine() if q == "v2" and info.get("hdr") else ""
     _, akey = piece_audio(dict(p or {}, a=a, b=b), n)
-    key = hashlib.sha1(((f"{file}|{a}|{b}|2" if q == "v1" else f"{file}|{a}|{b}|v2{eng}") + akey).encode("utf-8")).hexdigest()[:12]
+    size = "" if q == "v1" or base_size()[0] == 2 * W else f"|{base_size()[0]}"      # 4K keeps its old cache keys
+    key = hashlib.sha1(((f"{file}|{a}|{b}|2" if q == "v1" else f"{file}|{a}|{b}|v2{eng}{size}") + akey).encode("utf-8")).hexdigest()[:12]
     return Path(job) / "pieces" / f"p_{key}.mkv"
 
 
@@ -185,7 +192,7 @@ def main(argv):
     q = C.quality(argv); os.environ["RS_QUALITY"] = q           # visuals.py reads it
     pieces, n_total = [], 0
     hdr = {Path(p["file"]).name for p in cut["pieces"] if infos[p["file"]].get("hdr")}
-    print(f"pieces: {len(cut['pieces'])}, quality {q}" + (f", HDR tonemap: {C.hdr_engine()} ({len(hdr)} HDR clip(s))" if hdr and q == "v2" else ""), flush=True)
+    print(f"pieces: {len(cut['pieces'])}, quality {q}" + (f", intermediate {base_size()[0]}x{base_size()[1]}" if q == "v2" else "") + (f", HDR tonemap: {C.hdr_engine()} ({len(hdr)} HDR clip(s))" if hdr and q == "v2" else ""), flush=True)
     stab = J.get("stab") or {}
     from concurrent.futures import ThreadPoolExecutor
     nw = C.render_workers()

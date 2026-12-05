@@ -76,7 +76,7 @@ SAFE_BOX = {"x": [70, 1010], "top": 100, "bottom": 1720, "buttons": [1270, 1800,
 
 # the house subtitle look: white heavy sans, black outline, active word lemon yellow
 DEFAULT_SUBS = {
-    "font": "auto",                     # auto = Segoe UI Black on Windows, else Montserrat Black from setup
+    "font": "auto",                     # auto = Inter Black (bundled), the same on every OS
     "font_file": None,
     "color": "#FFFFFF", "active_color": "#FFF176", "outline_color": "#000000", "outline": 7, "shadow": 4,
     "max_size": 112, "margin_v": 470, "max_words": 3,
@@ -275,11 +275,33 @@ def reel_offsets(pieces) -> tuple:
     return offs, o
 
 
+def profile_settings() -> dict:
+    """the hardware profile's settings (reel-tool profile): render workers, intermediate size, parallel checks, check model"""
+    try:
+        import hardware
+        return hardware.current()[1]
+    except Exception:
+        return {"render_workers": max(1, min(4, (os.cpu_count() or 2) // 2)), "intermediate": "4k", "parallel_checks": 1, "check_model": "small"}
+
+
 def render_workers() -> int:
     v = str(config().get("render_workers") or "auto").strip().lower()
     if v.isdigit():
         return max(1, min(8, int(v)))
-    return max(1, min(4, (os.cpu_count() or 2) // 2))
+    return int(profile_settings()["render_workers"])
+
+
+def intermediate() -> str:
+    """'4k' (2160x3840 lossless, the v2 default) or '1080' (the low profile): config intermediate / RS_INTERMEDIATE, else the profile"""
+    v = (os.environ.get("RS_INTERMEDIATE") or str(config().get("intermediate") or "auto")).strip().lower()
+    return v if v in ("4k", "1080") else profile_settings()["intermediate"]
+
+
+def check_model() -> str:
+    """the Whisper model of the check passes (stutter bursts, repeats): config check_model / RS_CHECK_MODEL, else the
+    profile's (small). Every flag it raises is re-heard by whisper_model before it counts."""
+    v = os.environ.get("RS_CHECK_MODEL") or str(config().get("check_model") or "auto")
+    return v if v != "auto" else profile_settings()["check_model"]
 
 
 def personseg() -> tuple:
@@ -491,21 +513,25 @@ def _sys_font(*names):
     return None
 
 
+FONTS = ROOT / "fonts"        # bundled (OFL): Inter Black/Bold/SemiBold/Regular and Noto Sans Symbols 2, the same on every OS
+
+
 def _ttf(name):
-    """a TTF from setup (env/fonts/ttf) or from paths.fonts_dir"""
-    for d in (path_cfg("fonts_dir"), ENVD / "fonts" / "ttf"):
+    """a TTF from paths.fonts_dir, the plugin's bundled fonts, or setup's downloads (env/fonts/ttf)"""
+    for d in (path_cfg("fonts_dir"), FONTS, ENVD / "fonts" / "ttf"):
         if d and (Path(d) / name).exists():
             return str(Path(d) / name)
     return None
 
 
-# Segoe UI exists only on Windows: elsewhere the same look comes from Inter (OFL, installed by setup), weight for weight
+# 1.6: subtitles and stickers use the bundled Inter on every OS, so a Reel looks the same wherever it is made.
+# A brand that names a Segoe UI weight gets it on Windows, and the matching Inter weight elsewhere.
 SEGOE_TO_INTER = {"Segoe UI Black": ("Inter Black", "Inter-Black.ttf"), "Segoe UI Bold": ("Inter Bold", "Inter-Bold.ttf"),
                   "Segoe UI Semibold": ("Inter SemiBold", "Inter-SemiBold.ttf"), "Segoe UI": ("Inter", "Inter-Regular.ttf")}
 
 
 def sub_font(subs=None) -> tuple:
-    """(family name for libass, ttf path): the brand's choice, else the heavy system sans, else the font from setup"""
+    """(family name for libass, ttf path): the brand's choice, else Inter Black (bundled), the same on every OS"""
     subs = subs or DEFAULT_SUBS
     if subs.get("font_file") and Path(subs["font_file"]).exists():
         return subs["font"], subs["font_file"]
@@ -514,10 +540,10 @@ def sub_font(subs=None) -> tuple:
         return (subs["font"] if subs.get("font") not in (None, "auto") else Path(f).stem.replace("-", " ")), f
     want = subs.get("font") or "auto"
     win = _sys_font({"Segoe UI Black": "seguibl.ttf", "Segoe UI Bold": "segoeuib.ttf", "Segoe UI Semibold": "seguisb.ttf",
-                     "Segoe UI": "segoeui.ttf"}.get(want, "seguibl.ttf"))
-    if win and (want == "auto" or want.startswith("Segoe UI")):
-        return ("Segoe UI Black" if want == "auto" else want), win
-    if want == "auto" or want in SEGOE_TO_INTER:                # macOS / Linux: Inter is the Segoe UI fallback
+                     "Segoe UI": "segoeui.ttf"}.get(want, "seguibl.ttf")) if want.startswith("Segoe UI") else None
+    if win:
+        return want, win
+    if want == "auto" or want in SEGOE_TO_INTER:                # Inter: the default everywhere, and Segoe UI's stand-in off Windows
         fam, fn = SEGOE_TO_INTER.get(want, SEGOE_TO_INTER["Segoe UI Black"])
         if _ttf(fn):
             return fam, _ttf(fn)
@@ -534,9 +560,10 @@ def sub_font(subs=None) -> tuple:
 
 
 def symbol_font() -> str:
-    hit = sorted((ENVD / "fonts" / "ttf").glob("NotoSansSymbols2*.ttf"))
+    """Noto Sans Symbols 2 (bundled) on every OS; Segoe UI Symbol / Apple Symbols only if it is somehow missing"""
+    hit = _ttf("NotoSansSymbols2-Regular.ttf")
     mac = "/System/Library/Fonts/Apple Symbols.ttf" if IS_MAC and Path("/System/Library/Fonts/Apple Symbols.ttf").exists() else None
-    return _sys_font("seguisym.ttf") or (str(hit[0]) if hit else mac or sub_font()[1])
+    return hit or _sys_font("seguisym.ttf") or mac or sub_font()[1]
 
 
 def ass_color(hexv, alpha="00") -> str:

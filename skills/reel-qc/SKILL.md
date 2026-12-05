@@ -28,6 +28,7 @@ allowed-tools: Bash(reel-tool *), PowerShell(reel-tool *), Read, Write, Edit
 | loudness | -14 LUFS +- 0.6 | the chain ran twice, or sound effects are too hot; re-render |
 | voice chain | DeepFilterNet ran | a fallback ran: `/reel-doctor` |
 | stutter | confirmed flags on the cut or the final | `recut --drop`, stutter again, subs, render |
+| stutter flags to listen reviewed | a flag the words model hears in each part alone, but the whole-stretch vote smoothed away (the final pass checks the joins only) | `reel-tool vote <job> A-B` around it; cut a real repeat; then `reel-tool mark <job> stutter "what you decided"` |
 | no repeated phrases | a 5-word run appears twice in the final speech | an extra take stayed: cut it |
 | no hidden restarts (word by word) | `reel-tool repeats` split the final audio at every pause (0.15 s, then 0.08 s) and heard a word or phrase twice that the cut's words have once | `recut --drop` the extra words (times are final.mp4 seconds; `repeats.json`), stutter, subs, render |
 | joins in room noise | a join's cut is louder than the clip's room noise, or has under 80 ms of it on either side | `reel-tool joins <job> --fix`: edges move into room noise; where none is in reach, to the quietest point outside the word with a short fade that does not touch the word. Then wordcheck, stutter, subs, render. One cut by hand: `recut --fade K in|out MS` |

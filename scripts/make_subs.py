@@ -48,6 +48,11 @@ def main(argv):
         E["title"] = [x.strip() for x in opt("--title").split("|") if x.strip()]
     if opt("--title-end"):
         E["title_end"] = float(opt("--title-end"))
+    if opt("--title-start"):
+        E["title_start"] = float(opt("--title-start"))
+    if opt("--subs-at") is not None:                          # "a-b:top,a-b:chest" (Reel seconds); "" clears
+        E["subs_ranges"] = [{"t0": float(r.split(":")[0].split("-")[0]), "t1": float(r.split(":")[0].split("-")[1]),
+                             "place": (r.split(":") + ["top"])[1]} for r in opt("--subs-at").split(",") if r.strip()]
     if opt("--title-margin"):
         E["title_margin"] = int(opt("--title-margin"))
     if opt("--phrases") is not None:
@@ -88,7 +93,8 @@ def main(argv):
     title = E.get("title") or None
     secs = E.get("title_end", 7.0)
     doc = S.ass_document(ws, o, title=title, lang=lang, phrases=E.get("phrases") or (), title_secs=secs,
-                         keywords=E.get("keywords") or (), roles=E.get("roles") or ())
+                         keywords=E.get("keywords") or (), roles=E.get("roles") or (), title_start=E.get("title_start", 0.0),
+                         ranges=E.get("subs_ranges") or ())
     S.write_ass(job / "subs.ass", doc)
     import textsafe
     fails, _ = textsafe.fit(job / "subs.ass", textsafe.fonts_dir(job))
@@ -100,7 +106,8 @@ def main(argv):
     long_ = [c for c in ch if len(" ".join(S.clean(x[2]) for x in c)) > 24]
     for c in ch:
         print(f"{c[0][0]:6.2f}  {' '.join(S.clean(x[2]) for x in c)}")
-    print(f"total {o:.2f} s, {len(ws)} words, {len(ch)} lines, {len(long_)} over 24 characters; title: {title} until {secs}")
+    print(f"total {o:.2f} s, {len(ws)} words, {len(ch)} lines, {len(long_)} over 24 characters; title: {title} {E.get('title_start', 0):g}-{secs} s"
+          + (f"; subtitles moved: {E['subs_ranges']}" if E.get("subs_ranges") else ""))
 
 
 if __name__ == "__main__":

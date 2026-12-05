@@ -224,6 +224,16 @@ def main(argv):
     fin = C.load_json("stutter_final.json")
     G.add("stutter passes on the final", fin is not None and not fin["confirmed"], "failed to run: " + rc.stderr[-200:] if fin is None else f"{len(fin['confirmed'])} confirmed",
           "see stutter_final.json (times are final.mp4 seconds)")
+    # 1.6: a flag both parts of which the words model hears alone, but the whole-stretch vote does not, is "listen":
+    # Whisper smooths a real repeat away in context, so it is never waved through unseen; it needs a recorded review
+    lst = [f for r_ in (rep, fin) if r_ for f in r_.get("listen", [])]
+    Mv = C.load_json("reviews.json", {}) or {}
+    newest = max([Path(x).stat().st_mtime for x in ("stutter_report.json", "stutter_final.json") if Path(x).exists()] or [0])
+    okl = not lst or Mv.get("stutter_at", 0) >= newest
+    G.add("stutter flags to listen reviewed", okl, f"{len(lst)} to listen" + (f" (reviewed: {Mv.get('stutter')})" if lst and okl else "") +
+          ("" if okl else ": " + "; ".join(f"{f['at']:.1f} s {f['type']} «{f['heard'][:40]}»" for f in lst[:4])),
+          f"for each: reel-tool vote {job.name} A-B (Reel seconds around it) and look at the pieces; cut a real repeat with recut --drop, "
+          f"then record what you found: reel-tool mark {job.name} stutter \"...\"")
     check_text(G, job)
     if fmt != "faceless":
         check_cut(G, job, J, V, E, B, hyb)

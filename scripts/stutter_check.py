@@ -41,8 +41,8 @@ def same_start(a, b):
 
 
 class Pass:
-    def __init__(self, model, A, lang):
-        self.m, self.A, self.lang = model, A, lang
+    def __init__(self, model, A, lang, t0=False):
+        self.m, self.A, self.lang, self.t0, self.cache = model, A, lang, t0, {}
 
     def bursts(self, s0, s1, gap, step, thr=-40):
         A, st = self.A, int(step * SR)
@@ -59,10 +59,15 @@ class Pass:
         return [b for b in out if b[1] - b[0] >= 0.1]
 
     def words_of(self, b0, b1, pad=0.06):
-        A = self.A
-        segs, _ = self.m.transcribe(A[int(max(0, b0 - pad) * SR):int((b1 + pad) * SR)], language=self.lang, beam_size=5,
-                                    vad_filter=False, condition_on_previous_text=False, word_timestamps=True)
-        return [(x.start + b0 - pad, x.end + b0 - pad, norm(x.word)) for s in segs for x in s.words if norm(x.word)]
+        """the words of one burst heard alone; cached (both passes share most bursts); with t0 no temperature fallback,
+        which on a 0.2 s fragment can try 6 decodes and changes nothing about which bursts start alike"""
+        key = (round(b0, 2), round(b1, 2))
+        if key not in self.cache:
+            A = self.A; kw = {"temperature": 0.0} if self.t0 else {}
+            segs, _ = self.m.transcribe(A[int(max(0, b0 - pad) * SR):int((b1 + pad) * SR)], language=self.lang, beam_size=5,
+                                        vad_filter=False, condition_on_previous_text=False, word_timestamps=True, **kw)
+            self.cache[key] = [(x.start + b0 - pad, x.end + b0 - pad, norm(x.word)) for s in segs for x in s.words if norm(x.word)]
+        return self.cache[key]
 
     def vote(self, a, b, needle):
         """transcribe the stretch whole, three ways: is the repeat really heard?"""
@@ -87,10 +92,12 @@ def flags_in(P, spans, gap, known=()):
             fa, fb = (wa[0][2] if wa else ""), (wb[0][2] if wb else "")
             two_a, two_b = [x[2] for x in wa[:2]], [x[2] for x in wb[:2]]
             if wa and wb and same_start(fa, fb) and (len(wa) <= 3 or two_a == two_b):
-                fl.append({"type": "RESTART", "at": a0, "cut": [a0, round(b0 - 0.08, 2)], "key": fa,
+                fl.append({"type": "RESTART", "at": a0, "cut": [a0, round(b0 - 0.08, 2)], "key": fa, "pair": [[a0, a1], [b0, b1]],
+                           "win": [a0, round(b0 + 0.6, 2)],
                            "heard": f"{' '.join(x[2] for x in wa)} | {' '.join(x[2] for x in wb[:4])}"})
             elif wa and wb and wa[-1][2] == fb and len(fb) >= 2:
-                fl.append({"type": "DOUBLE", "at": a1, "cut": [round(wa[-1][0] - 0.03, 2), round(b0 - 0.08, 2)], "key": fb,
+                fl.append({"type": "DOUBLE", "at": a1, "cut": [round(wa[-1][0] - 0.03, 2), round(b0 - 0.08, 2)], "key": fb, "pair": [[a0, a1], [b0, b1]],
+                           "win": [round(wa[-1][0], 2), round(wb[0][1], 2)],
                            "heard": f"...{wa[-1][2]} | {' '.join(x[2] for x in wb[:3])}"})
             elif (a1 - a0) < 0.6 and a0 - c0 < 1.5 and g >= 0.25 and gap > 0.1 and not (wa and all(x[2] in near(a0) for x in wa)):
                 fl.append({"type": "SHORT?", "at": a0, "cut": [a0, round(b0 - 0.08, 2)], "key": "",
@@ -99,10 +106,61 @@ def flags_in(P, spans, gap, known=()):
             for i in range(len(ws) - 1):
                 x, y = ws[i], ws[i + 1]
                 if y[0] - x[0] < 1.0 and (x[2] == y[2] or (len(x[2]) >= 2 and y[2].startswith(x[2]) and len(y[2]) > len(x[2]))):
+                    mid = round((x[1] + y[0]) / 2, 3)
                     fl.append({"type": "WORDREP", "at": round(x[0], 2), "cut": [round(x[0] - 0.03, 2), round(y[0] - 0.05, 2)], "key": x[2],
+                               "pair": [[round(x[0] - 0.05, 2), mid], [mid, round(y[1] + 0.3, 2)]], "win": [round(x[0], 2), round(y[1], 2)],
                                "heard": f"{x[2]} {y[2]}"})
         out += fl
     return out
+
+
+def in_script(f, known) -> bool:
+    """the repeat is in the approved words (a parallel the speaker means, "Kto ... / Kto ..."), not a stutter"""
+    lo, hi = f.get("win") or (f["at"], f["cut"][1])
+    k = f["key"]
+    return bool(k) and sum(1 for w in known if w[1] >= lo - 0.4 and w[0] <= hi + 0.4 and (same_start(k, w[2]) or same_start(w[2], k))) >= 2
+
+
+def heard_alone(Pw, f) -> bool:
+    """the words model hears the two parts of the flag ON THEIR OWN and the pattern is still there"""
+    (a0, a1), (b0, b1) = f["pair"]
+    wa, wb = Pw.words_of(a0, a1), Pw.words_of(b0, b1)
+    if not wa or not wb:
+        return False
+    if f["type"] == "RESTART":
+        return same_start(wa[0][2], wb[0][2])
+    return same_start(wa[-1][2], wb[0][2]) or wa[-1][2] == wb[0][2]
+
+
+def judge(f, Pw, known, total) -> None:
+    """verdict of one flag. The script decides first (a repeat the approved words also have twice is meant); then the
+    words model must hear the pattern in the two parts alone (a smaller check model's mishearing ends here); then the
+    3-way vote on the whole stretch confirms it. Heard alone but not in the vote -> "listen": Whisper smooths a repeat
+    away when it hears it in context, so that case goes to the ears, never silently through."""
+    if f["type"] == "SHORT?":
+        f["verdict"] = "listen"; return
+    if in_script(f, known):
+        f["verdict"] = "false alarm"; f["why"] = "in the script"; return
+    if "pair" in f and not heard_alone(Pw, f):
+        f["verdict"] = "false alarm"; f["why"] = "not heard by the words model"; return
+    hits, heard = Pw.vote(max(0, f["at"] - 0.6), min(total, f["cut"][1] + 1.2), f["key"])
+    f["votes"], f["voted_text"] = hits, heard
+    f["verdict"] = "CONFIRMED" if hits >= 2 else "listen"
+    if hits < 2:
+        f["why"] = "each part alone has it, the whole stretch does not: listen"
+
+
+def join_spans(cut, total, pad=1.5):
+    """the final pass: only the joins (+/- pad s), the one place the final audio can differ from the checked cut"""
+    offs, _ = C.reel_offsets(cut.get("pieces", []))
+    out = []
+    for t in offs[1:]:
+        a, b = max(0.0, t - pad), min(total, t + pad)
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], b)
+        else:
+            out.append((a, b))
+    return out or [(0.0, total)]
 
 
 def main(argv):
@@ -110,7 +168,9 @@ def main(argv):
     J = C.load_json(job / "job.json", {}); cut = C.load_json(job / "cut.json") or {}
     lang = cut.get("lang") or J.get("lang") or "en"
     from autoedit import speech                               # puts the GPU runtime on PATH
-    with speech.WhisperSession(C.config().get("whisper_model", "large-v3")) as sess:
+    words_m, check_m = C.config().get("whisper_model", "large-v3"), C.check_model()
+    whole = "--whole" in argv                                 # the final pass over the whole file, not just the joins
+    with speech.WhisperSession(words_m) as sess, (speech.WhisperSession(check_m) if check_m != words_m else _Same(sess)) as fast:
         wav = job / ("final16k.wav" if final else "kept16k.wav")
         if final:
             C.ff("-i", str(job / "final.mp4"), "-vn", "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", str(wav))
@@ -125,23 +185,18 @@ def main(argv):
                 w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
         w = wave.open(str(wav)); A = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768; w.close()
         if final:
-            spans = [(0.0, len(A) / SR)]
+            spans = [(0.0, len(A) / SR)] if whole else join_spans(cut, len(A) / SR)
         else:
             spans, o = [], 0.0
             for p in cut["pieces"]:
                 L = C.piece_len(p); spans.append((o, o + L)); o += L
-        P = Pass(sess._model, A, lang); rep = []
+        Pw = Pass(sess._model, A, lang); P = Pw if fast is sess or check_m == words_m else Pass(fast._model, A, lang, t0=True)
+        rep = []
         W = (C.load_json(job / "words.json", {}) or {}).get("words", [])
         known = [(w[0], w[1], norm(w[2])) for w in W]
         for gap in (0.12, 0.04):
             for f in flags_in(P, spans, gap, known):
-                f["gap"] = gap
-                if f["type"] == "SHORT?":
-                    f["verdict"] = "listen"
-                else:
-                    hits, heard = P.vote(max(0, f["at"] - 0.6), min(len(A) / SR, f["cut"][1] + 1.2), f["key"])
-                    f["votes"], f["voted_text"] = hits, heard
-                    f["verdict"] = "CONFIRMED" if hits >= 2 else "false alarm"
+                f["gap"] = gap; judge(f, Pw, known, len(A) / SR)
                 rep.append(f)
     seen, uniq = set(), []                                    # the same flag from both passes counts once
     for f in rep:
@@ -152,8 +207,21 @@ def main(argv):
     C.save_json(job / ("stutter_final.json" if final else "stutter_report.json"), {"confirmed": conf, "listen": lst, "all": uniq})
     for f in uniq:
         print(f"{f['verdict']:12s} {f['type']:8s} at {f['at']:6.2f} s  cut {f['cut'][0]}-{f['cut'][1]}  heard: {f['heard']}"
-              + (f"  votes {f['votes']}/3" if "votes" in f else ""))
-    print(f"FLAGS: {len(conf)} confirmed, {len(lst)} to listen, {len(uniq) - len(conf) - len(lst)} false alarms ({'final' if final else 'cut'})")
+              + (f"  votes {f['votes']}/3" if "votes" in f else "") + (f"  ({f['why']})" if f.get("why") else ""))
+    print(f"FLAGS: {len(conf)} confirmed, {len(lst)} to listen, {len(uniq) - len(conf) - len(lst)} false alarms ({'final at the joins' if final and not whole else 'final' if final else 'cut'}; "
+          f"bursts heard by Whisper {check_m}, flags judged by {words_m})")
+
+
+class _Same:
+    """the words session reused as the check session (same model)"""
+    def __init__(self, s):
+        self.s = s
+
+    def __enter__(self):
+        return self.s
+
+    def __exit__(self, *a):
+        return False
 
 
 if __name__ == "__main__":

@@ -152,7 +152,9 @@ def build(job) -> dict:
          "sources": srcs, "job": jobr, "brand": B["slug"], "cut": cutr, "edit": E, "visuals": V,
          "brief": (job / "job.md").read_text(encoding="utf-8") if (job / "job.md").exists() else None,
          "anchors": C.load_json(job / "anchors.json"), "reviews": C.load_json(job / "reviews.json", {}) or {},
-         "config": {k: cfg.get(k) for k in CFG_KEYS}, "files": files, "too_big": listed, "hardware": hardware()}
+         "config": {k: cfg.get(k) for k in CFG_KEYS}, "files": files, "too_big": listed, "hardware": hardware(),
+         "fonts": {k: {"name": Path(f).name, "sha256": sha256(f)} for k, f in
+                   (("subtitles", C.sub_font(B["subs"])[1]), ("symbols", C.symbol_font())) if f and Path(f).exists()}}
     fin = job / "final.mp4"
     if fin.exists():
         G = C.load_json(job / "gate.json", {}) or {}

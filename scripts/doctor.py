@@ -92,18 +92,22 @@ def main(argv):
     row("subtitle font", bool(C.sub_font()[1]), C.sub_font()[0], SETUP + "   (fonts stage)")
     if OS != "windows" and not shutil.which("curl"):
         row("curl", False, "not found", "sudo apt install -y curl" if OS == "linux" else "xcode-select --install")
-    gpu = shutil.which("nvidia-smi") and subprocess.run(["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader"], capture_output=True, text=True).stdout.strip()
-    if C.whisper_backend() == "mlx":
-        print("note  GPU: Apple GPU (MLX Whisper)")
-    else:
-        print("note  GPU:", gpu or "none: speech runs on the CPU, a 1 minute Reel takes about 5-10 minutes longer")
+    try:                                                      # 1.6: Apple, NVIDIA, AMD and Intel GPUs with VRAM, and the profile
+        import hardware
+        hw = hardware.detect(); d = dict(hw); d["_at"] = __import__("time").time(); C.save_json(C.ENVD / "hardware.json", d)
+        name, P_, _ = hardware.current(hw)
+        print("note ", hardware.describe(hw, name))
+        print(f"note  profile {name}: {P_['render_workers']} pieces at a time, {P_['intermediate']} intermediate, {P_['parallel_checks']} checks at a time, "
+              f"Whisper {C.check_model()} for the check passes (every flag judged by {C.config().get('whisper_model', 'large-v3')}) "
+              "(reel-tool config profile low|mid|high|auto)")
+    except Exception as e:
+        print("note  hardware profile: could not detect (" + str(e)[:80] + ")")
     pc = {k: v for k, v in (C.config().get("paths") or {}).items() if v}
     print("paths:", {"ffmpeg": C.FF, "ffprobe": C.FP, "node": C.node(), "chrome": C.chrome() or "(setup's copy)", "yunet": C.yunet(),
                      "subtitle font": C.sub_font()[1] or "none"})
     for k, v in pc.items():
         row(f"paths.{k}", bool(C.path_cfg(k)), str(v), f"the file does not exist: reel-tool config paths.{k} <path>  (or remove the key)")
     print("note  camera:", C.camera(), "(reel-tool config camera calm|normal)")
-    print("note  render workers:", C.render_workers(), "pieces at a time (reel-tool config render_workers N)")
     if C.IS_MAC:                                             # optional: only the photo-behind-the-speaker feature needs it
         ps, why = C.personseg()
         print("note  person cut-out (photo behind the speaker):", ps or ("not available: " + why))

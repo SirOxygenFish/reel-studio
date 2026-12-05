@@ -7,7 +7,7 @@ reel-tool sheets <job>           qf/eyes.jpg (eye-level strips of every face pie
                                  pause longer than 0.35 s, cropped on the mouth), with the eye and mouth height found by the
                                  face detector, so a crop can never miss them
 reel-tool segsheet <job> [K]     K frames inside every animation segment -> qf/segs.jpg
-reel-tool mark <job> eyes|mouth "what was seen"    record the review (the gate requires both, with a note)
+reel-tool mark <job> eyes|mouth|visual|stutter "what was seen"    record the review (the gate requires it, with a note)
 """
 import json, os, subprocess, sys, time
 from pathlib import Path

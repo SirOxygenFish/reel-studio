@@ -326,6 +326,13 @@ def main():
     dur = C.duration(src)
     E_ = C.load_json("edit.json", {}) or {}                   # the title's real end (reel-tool subs), unless visuals.json sets one
     title_end = cfg.get("title_end", E_.get("title_end", 7.0) if E_.get("title") else 0.0); track = face_track(src)
+    title_start = cfg.get("title_start", E_.get("title_start", 0.0)) if title_end else 0.0
+    from autoedit.subs import place_margin
+    moved = [(float(r["t0"]), float(r["t1"]), place_margin(r)) for r in E_.get("subs_ranges") or [] if place_margin(r) is not None]
+
+    def sub_band(t):                                          # the subtitle line's rows at t (moved for a "subs_ranges" stretch)
+        mv = next((m for a, b, m in moved if a <= t < b), None)
+        return SUB_BAND if mv is None else (H - mv - (SUB_BAND[1] - SUB_BAND[0]), H - mv)
     fcx = float(np.median([(b[0] + b[2]) / 2 for _, b in track])); fcy = float(np.median([(b[1] + b[3]) / 2 for _, b in track]))
     cuts = [Cutaway(c) for c in cfg.get("cutaways", [])]
     in_cut = lambda t: next((c for c in cuts if c.t <= t < c.t + c.d), None)
@@ -360,7 +367,8 @@ def main():
         fb = face_box(track, t0, t0 + d); z = zmax(t0, t0 + d)
         fb = (fcx + (fb[0] - fcx) * z, fcy + (fb[1] - fcy) * z, fcx + (fb[2] - fcx) * z, fcy + (fb[3] - fcy) * z)
         live = [b for b in busy if b[0] < t0 + d and t0 < b[1]]
-        others = [(0, SUB_BAND[0], W, SUB_BAND[1])] + ([(0, 0, W, TITLE_BOTTOM)] if t0 < title_end else [])
+        sb_ = sub_band(t0)
+        others = [(0, sb_[0], W, sb_[1])] + ([(0, 0, W, TITLE_BOTTOM)] if t0 + d > title_start and t0 < title_end else [])
         placed = None
         zones = [bt["zone"]] if bt.get("zone") else RNG.sample(list(ZONES), len(ZONES))
         lays = ("v", "h") if len(arts) > 1 else ("v",)

@@ -213,19 +213,7 @@ def stage_fonts():
     say("Fonts (Open Font License)")
     for pkg, ver in PINS["fonts"].items():
         fontsource(pkg, ver)
-    if not C.IS_WIN:                                       # subtitles need a heavy TTF (Windows has Segoe UI Black) and a symbols font
-        d = ENV / "fonts" / "ttf"; d.mkdir(parents=True, exist_ok=True)
-        for f in PINS["subtitle_fonts"]:
-            (d / f["name"]).write_bytes(fetch(f["url"], f["sha256"]))
-        stage_inter()
-
-
-def stage_inter():
-    """Inter (OFL), the Segoe UI fallback on macOS and Linux: Black for subtitles and stickers, plus Bold, SemiBold, Regular"""
-    m = PINS["inter"]; d = ENV / "fonts" / "ttf"; d.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(fetch(m["url"], m["sha256"]))) as z:
-        for f in m["files"]:
-            (d / ("LICENSE.inter.txt" if f.endswith("LICENSE.txt") else Path(f).name)).write_bytes(z.read(f))
+    # the subtitle, title and sticker fonts (Inter, Noto Sans Symbols 2) ship with the plugin in fonts/ since 1.6
 
 
 HINT = "(no account needed: a Hugging Face warning about HF_TOKEN is harmless)"
@@ -259,8 +247,6 @@ def main():
     ENV.mkdir(parents=True, exist_ok=True); s = state()
     if "whisper" in s and not C.whisper_ready():            # older installs kept the model in ~/.cache: fetch it into the data dir
         s.pop("whisper")
-    if "fonts" in s and not C.IS_WIN and not (ENV / "fonts" / "ttf" / "Inter-Black.ttf").exists():
-        s.pop("fonts")                                        # 1.4.0: Inter, the Segoe UI fallback on macOS / Linux
     if "python" in s:                                         # a package added in a later version (segno: the phone QR code)
         try:
             import segno  # noqa: F401
@@ -273,14 +259,50 @@ def main():
     if "--check" in argv:
         print(json.dumps({"done": [k for k, _ in STAGES if k in s], "todo": [k for k, _ in STAGES if k not in s]})); return
     if not todo:
-        say("everything is installed. Run /reel-doctor to verify."); return
+        say("everything is installed."); verify(); return
     say(f"Reel Studio setup: {len(todo)} of {len(STAGES)} stages to do, into {ENV}")
     for i, (k, f) in enumerate(todo, 1):
         say(f"[{i}/{len(todo)}] {k}")
         t0 = time.time(); f(); done(k); say(f"  done in {time.time() - t0:.0f} s")
     # drop uv's download cache: the installed files are hard links or copies and stay; this clears leftovers from earlier versions
     subprocess.run([str(UV), "cache", "clean"], env=dict(os.environ, UV_CACHE_DIR=str(ENV / "uv-cache")), capture_output=True)
-    say("setup finished. Next: /reel-doctor, then /reel-brand.")
+    verify()
+
+
+# a failing doctor row -> the setup stage that makes it (so the next run of setup redoes exactly that stage)
+ROW_STAGE = [("python mlx_whisper", "whisper"), ("python ", "python"), ("ffmpeg", "ffmpeg"), ("Node.js", "node"),
+             ("chrome-headless-shell", "chrome"), ("browser starts", "chrome"), ("voice model", "denoiser"), ("voice chain", "denoiser"),
+             ("speech model", "whisper"), ("Whisper", "whisper"), ("face model", "yunet"), ("fonts", "fonts"), ("engine test", "chrome")]
+
+
+def verify():
+    """1.6: setup is done only when everything it installed works: doctor --full (imports, binaries, the browser starting,
+    a Whisper load, one second through the voice chain, an engine test render). Otherwise it stops loudly with each failure
+    and its fix, and the stages behind them are marked not done, so running setup again redoes exactly those."""
+    say("checking the installation (reel-tool doctor --full) ...")
+    r = subprocess.run([sys.executable, str(C.ROOT / "scripts" / "cli.py"), "doctor", "--full"], capture_output=True, text=True,
+                       env=dict(os.environ, PYTHONUTF8="1", PYTHONIOENCODING="utf-8"), encoding="utf-8", errors="replace")
+    out = r.stdout + r.stderr
+    fails = [ln for ln in out.splitlines() if ln.startswith("FAIL")]
+    fixes = [ln.strip() for ln in out.splitlines() if ln.strip().startswith("->")]
+    if r.returncode == 0 and not fails:
+        say("setup finished and checked: everything works. Next: /reel-brand (optional), then put clips in the folder and say /reel.")
+        return
+    s = state(); redo = set()
+    for ln in fails:
+        for key, stage in ROW_STAGE:
+            if ln[4:].strip().startswith(key):
+                redo.add(stage); break
+    for k in redo:
+        s.pop(k, None)
+    C.save_json(STATE, s)
+    say("SETUP IS NOT COMPLETE. These checks failed:")
+    for ln in fails:
+        say("  " + ln)
+    for ln in dict.fromkeys(fixes):
+        say("    " + ln)
+    say("Fix what is named above, then run setup again" + (f" (it redoes: {', '.join(sorted(redo))})." if redo else "."))
+    sys.exit(3)
 
 
 if __name__ == "__main__":

@@ -7,6 +7,8 @@
 | Phosphor Icons 2.1.1 (npm @phosphor-icons/core) | MIT | `motion/assets/icons/ph*.json.gz` | https://phosphoricons.com | `motion/assets/icons/LICENSE.phosphor` |
 | Tabler Icons 3.49 (npm @tabler/icons) | MIT | `motion/assets/icons/tb*.json.gz` | https://tabler.io/icons | `motion/assets/icons/LICENSE.tabler` |
 | Noto Emoji images by Google, via the Iconify "noto" set (without flags and skin-tone variants) | Apache 2.0 | `motion/assets/icons/noto.json.gz` | https://github.com/googlefonts/noto-emoji | `motion/assets/icons/LICENSE.noto` |
+| Inter 4.1 (Black, Bold, SemiBold, Regular) by Rasmus Andersson | SIL Open Font License 1.1 | `fonts/Inter-*.ttf` | https://github.com/rsms/inter | `fonts/LICENSE.inter.txt` |
+| Noto Sans Symbols 2 by Google | SIL Open Font License 1.1 | `fonts/NotoSansSymbols2-Regular.ttf` | https://github.com/google/fonts | `fonts/LICENSE.noto-symbols.txt` |
 | Open Peeps by Pablo Stanley | CC0 1.0 (public domain) | `motion/assets/peeps/peeps.json` | https://www.openpeeps.com | `motion/assets/peeps/LICENSE.peeps` |
 
 The icon bundles are the original SVG data packed into gzipped JSON by `motion/tools/build_icons.mjs`; the peeps were extracted
@@ -39,8 +41,8 @@ Each direct download is pinned by SHA-256 in `scripts/pins.json`.
 
 ## System fonts
 
-On Windows, subtitles default to Segoe UI Black and symbols use Segoe UI Symbol, fonts that come with Windows; they are used
-from the system and not redistributed. On Linux and macOS the downloaded Montserrat Black and Noto Sans Symbols 2 are used.
+Subtitles, titles and stickers use the bundled Inter and Noto Sans Symbols 2 on every OS (since 1.6), so a Reel looks the same
+wherever it is rendered. A brand may name a system font such as Segoe UI Black; it is then used from the system and not shipped with the plugin.
 
 ## Generated content
 

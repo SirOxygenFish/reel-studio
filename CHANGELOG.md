@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.6.0 (unreleased)
+
+Faster checks, fewer false alarms, more real stutters found, the same look on every OS, and hardware profiles.
+
+### Speed
+- **Check passes on Whisper small, every flag judged by the words model:** the stutter bursts and the word-by-word repeat pass are heard by a small, fast model (`check_model`, per profile); a flag counts only after the words model (`whisper_model`, large-v3) hears it too. Measured on a 60 s hybrid Reel on an M4: stutter on the cut 282 -> 80 s, repeats 52 -> 14 s; the bundled sample replays in 59 s (was 156 s)
+- **The final stutter pass checks only the joins** (+-1.5 s): the rest of the final is the checked cut. `stutter --final --whole` for all of it
+- Burst transcriptions shared by both stutter passes; no temperature fallback on 0.2 s fragments; a Whisper hallucination loop (more than 5 words a second) is dropped before the repeat search
+- **`reel-tool cutchecks <job> [--fix]`:** wordcheck, stutter, joins, clicks and gaze side by side, as many at once as the profile allows
+- **1080p intermediate on the low profile** (`reel-tool config intermediate 4k|1080`); mid and high keep the 4K lossless base
+- Tried and dropped: packing many bursts into one Whisper window (10x faster, but Whisper then "corrects" the very fragments that show a restart)
+
+### Stutter judgement (recall)
+- The old vote re-heard the whole stretch and voted a flag down whenever Whisper smoothed the repeat away, which it does to real repeats: 0 of 6 test stutters spliced from a real voice were confirmed. Now: a repeat the approved words also have twice is the script ("Kto... / Kto..."), not a stutter; a flag the words model does not hear in its two parts alone is dismissed; heard alone and confirmed by the vote -> CONFIRMED; heard alone but not by the vote -> **listen**, and the gate's new row "stutter flags to listen reviewed" asks for `reel-tool mark <job> stutter "..."` after a `vote`. Test stutters surfaced: 3 of 6 with the small check model, 5 of 6 with `check_model large-v3`; no false alarms on clean speech
+- The repeats pass: a REPEAT from the small model is re-heard by the words model before it counts (the "ej ej" false alarm that failed a low-end Windows gate)
+
+### Hardware profiles
+- **`reel-tool profile`:** cores, RAM, every GPU with its VRAM (Apple Metal, NVIDIA CUDA, AMD and Intel via the registry on Windows and /sys on Linux, ROCm noted), the profile low | mid | high and a time estimate from the replay lab. Doctor prints it. Override: `reel-tool config profile low|mid|high|auto`
+- The profile sets render workers, the intermediate size, the checks at a time and the check model. AMD and Intel GPUs are detected and reported; speech runs on the CPU there until the Vulkan backend (1.7). Nothing assumes CUDA
+
+### Setup
+- **Setup checks its own work:** it ends with `reel-tool doctor --full` (imports, binaries, the browser, a Whisper load, the voice chain, an engine render) and says "finished" only if all pass; otherwise it stops with each failure and its fix and marks those stages to redo
+
+### Look
+- **Inter (subtitles, title, stickers) and Noto Sans Symbols 2 ship with the plugin** and are used on every OS: a Reel looks the same on Windows, Linux and macOS (Windows used Segoe UI Black). A brand that names a Segoe UI weight keeps it on Windows. The recipe records the font files' sha256
+- **Title after the hook:** `reel-tool subs --title-start S` (the title fades in after a clean hook line); stickers, anchors and the safe box follow
+- **Subtitles moved for a stretch:** `--subs-at "a-b:top,c-d:chest"` (above the head, on the chest) for gestures that fill the lower frame; the safe-box fit measures every moved line
+
 ## 1.5.1 (2026-12-05)
 
 Replay: every Reel can be rebuilt from its recipe with no Claude step, so the engine can be tested on any computer. The first replays on clean Ubuntu 24.04 and Windows 11 machines (CPU only, three hardware sizes) found three bugs that stopped a newcomer's install or first render; all three are fixed here, with two README gaps. Results: the sample and a real 60 s hybrid Reel replay to PASS on Ubuntu and Windows at every size (one low-end Windows run: two gate rows flagged by Whisper small's false alarms).

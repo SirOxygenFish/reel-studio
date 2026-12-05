@@ -12,6 +12,7 @@ Job, in order:
   clicks <job> [--mute]               mouth clicks in pauses; --mute silences the isolated ones (not those on a word onset)
   gaze <job>                          eye-contact track of the cut: look-away runs to cover with animation (needs pieces)
   stabilize <job>                     vidstab for hand-held clips, used only if shake drops 30 %+
+  cutchecks <job> [--fix]             wordcheck, stutter, joins, clicks, gaze side by side (as many as the profile allows)
   vote <job> A-B [A-B ...]            re-hear a doubtful stretch 6 ways (Reel seconds): what was really said?
   jump <job> | bestcut <job> K        gesture check at the joins
   skit-pauses <job> [--apply]         shorten long skit pauses at calm frames
@@ -28,7 +29,7 @@ Job, in order:
   repeats <job>                       word-by-word repeat check on final.mp4 (split at pauses: hidden restarts)
   sound <job> T [T ...]               a stray sound at Reel second T: sound effects and transitions first, then joins, clicks
   segsheet <job>                      qf/segs.jpg
-  mark <job> eyes|mouth|visual "..."  record a visual review
+  mark <job> eyes|mouth|visual|stutter "..."  record a review (stutter: the flags to listen to)
   gate <job>                          all quality gates
   deliver <job> "Name"                copy to the output folder (only after a PASS)
 Other:
@@ -38,6 +39,7 @@ Other:
   emoji name | --find word
   icon --find word    Phosphor / Tabler icon names for scenes
   clean [job|--all]   remove render caches of finished jobs (automatic after deliver)
+  profile             this computer: CPU, RAM, GPUs (Apple, NVIDIA, AMD, Intel) and VRAM, the profile low|mid|high, a time estimate
   recipe <job>        recipe.json: every decision of a finished job (written by deliver)
   replay <recipe.json> [--profile low|mid|high] [--compare golden.mp4]   rebuild a Reel from its recipe, no Claude step; timings + compare
   brand ...           see brand.py
@@ -65,7 +67,7 @@ MODS = {"scan": "scan", "analyze": "autocut", "brief": "brief", "recut": "recut"
         "gate": "gate", "deliver": "deliver", "voice": "voice_chain", "emoji": "emoji_png", "brand": "brand", "doctor": "doctor", "preview": "preview",
         "faceless": "faceless", "upload-page": "upload", "scene-list": "scenes", "scene-kit": "scenes", "pieces": "scenes", "status": "scenes", "config": "scenes", "scene-show": "scenes", "ring": "scenes", "vote": "vote", "wordcheck": "wordcheck", "clean": "clean", "icon": "scenes", "stabilize": "stabilize", "skit-pauses": "skit_pauses",
         "gaze": "gaze", "repeats": "repeats", "selftest": "selftest", "textsafe": "textsafe", "anchors": "anchors", "bgphoto": "bgphoto",
-        "phone-link": "phone", "autostart": "autostart", "tutorials": "tutorials", "savereel": "savereel", "recipe": "recipe", "replay": "replay"}
+        "phone-link": "phone", "autostart": "autostart", "tutorials": "tutorials", "savereel": "savereel", "recipe": "recipe", "replay": "replay", "profile": "hardware", "cutchecks": "cutchecks"}
 
 
 def main():

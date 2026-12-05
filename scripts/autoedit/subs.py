@@ -379,8 +379,20 @@ def events(chunks: list, total: float, keywords=(), roles=()) -> list:
     return ev
 
 
+# subtitles moved for a stretch (edit.json "subs_ranges"): MarginV from the bottom; the safe-box fit measures the result
+PLACES = {"top": 1300, "chest": 700, "bottom": None}
+
+
+def place_margin(r) -> int | None:
+    """MarginV for a subs range: {"place": top|chest|bottom} or {"y": baseline y in the 1080x1920 frame}"""
+    if r.get("y") is not None:
+        return max(0, 1920 - int(r["y"]))
+    return PLACES.get(r.get("place") or "bottom")
+
+
 def ass_document(words: list, total: float, title=None, lang: str = "pl", phrases=(),
-                 title_secs: float | None = None, small=None, keywords=(), roles=()) -> str:
+                 title_secs: float | None = None, small=None, keywords=(), roles=(), title_start: float = 0.0,
+                 ranges=()) -> str:
     """The whole .ass file for the reel.
 
     words: reel-time words ready for the chunker (subtitle_words output). total: the
@@ -403,8 +415,25 @@ def ass_document(words: list, total: float, title=None, lang: str = "pl", phrase
         size = title_layout(lines) or TITLE_MIN
         fs = "" if size == TITLE_SIZE else f"\\fs{size}"
         text = r"{\fad(250,500)\fscx70\fscy70\t(0,300,\fscx100\fscy100)" + fs + "}" + r"\N".join(lines)
-        head += f"Dialogue: 2,{ts(0)},{ts(min(secs, float(total)))},Title,,0,0,0,,{text}\n"
-    return head + "\n".join(events(chunk(ws, phrases, small), float(total), keywords, roles)) + "\n"
+        t0 = max(0.0, min(float(title_start or 0), float(total)))     # 1.6: the title may come in after the hook
+        head += f"Dialogue: 2,{ts(t0)},{ts(min(secs, float(total)))},Title,,0,0,0,,{text}\n"
+    ev = events(chunk(ws, phrases, small), float(total), keywords, roles)
+    rr = [(float(r["t0"]), float(r["t1"]), place_margin(r)) for r in ranges or () if place_margin(r) is not None]
+    if rr:                                                    # subtitles moved for a stretch: the event's own MarginV
+        out = []
+        for e in ev:
+            f = e.split(",", 9); st = _secs(f[1])
+            mv = next((m for a, b, m in rr if a - 1e-3 <= st < b), None)
+            if mv is not None:
+                f[7] = str(mv)
+            out.append(",".join(f))
+        ev = out
+    return head + "\n".join(ev) + "\n"
+
+
+def _secs(s: str) -> float:
+    h, m, x = s.strip().split(":")
+    return int(h) * 3600 + int(m) * 60 + float(x)
 
 
 def write_ass(path, text: str) -> None:

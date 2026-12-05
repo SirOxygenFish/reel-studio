@@ -19,7 +19,7 @@ from pathlib import Path
 import common as C
 
 REF = re.compile(r"^(end:)?@(\d+)([+-]\d+(?:\.\d+)?)?$")
-TIME_KEYS = {"t", "t0", "t1", "at", "title_end"}
+TIME_KEYS = {"t", "t0", "t1", "at", "title_end", "title_start"}
 
 
 def _norm(t):
@@ -29,8 +29,13 @@ def _norm(t):
 def _fields(V, E):
     """(file, path, value) of every pinned time"""
     out = []
-    if isinstance(E.get("title_end"), (int, float)):
-        out.append(("edit.json", ["title_end"], E["title_end"]))
+    for k in ("title_start", "title_end"):
+        if isinstance(E.get(k), (int, float)) and E[k] > 0:
+            out.append(("edit.json", [k], E[k]))
+    for i, r in enumerate(E.get("subs_ranges") or []):
+        for k in ("t0", "t1"):
+            if isinstance(r.get(k), (int, float)):
+                out.append(("edit.json", ["subs_ranges", i, k], r[k]))
     if isinstance(V.get("title_end"), (int, float)):
         out.append(("visuals.json", ["title_end"], V["title_end"]))
     for k in ("beats", "cutaways"):
