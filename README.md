@@ -81,6 +81,8 @@ It checks every piece and, for anything missing, prints the exact command that f
    winget install --id Git.Git -e
    ```
 
+   On a brand-new Windows, winget can answer `0x8a15000f : Data required by the source is missing` or `No packages were found` (its package list is not set up yet). Then download Git from [git-scm.com/download/win](https://git-scm.com/download/win) and install it with the default options instead.
+
 2. Restart the terminal, then run the two install lines and `/reel-setup` as above.
 
 Paths with spaces and non-Latin letters (for example `C:\Users\Анна\Видео`) are fine.

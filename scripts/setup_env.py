@@ -63,6 +63,28 @@ def stage_python():
     pip(*PY_PKGS)
 
 
+def stage_vcruntime():
+    """Windows: torch and faster-whisper's ctranslate2 need the Microsoft Visual C++ runtime (msvcp140.dll, vcomp140.dll ...).
+    A new Windows does not have it, and the official installer needs an administrator. So, when the system has none, a
+    private copy (the msvc-runtime wheel: Microsoft's runtime DLLs that apps may ship) goes next to setup's own python.exe, where
+    Windows looks first; nothing system-wide changes. Found by a clean Windows 11 test: every speech step failed."""
+    if OS != "windows":
+        return
+    sysdir = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
+    base = Path(getattr(sys, "_base_executable", sys.executable)).parent
+    need = ("msvcp140.dll", "msvcp140_1.dll", "vcomp140.dll", "vcruntime140_threads.dll", "concrt140.dll")
+    if all((sysdir / n).exists() or (base / n).exists() for n in need):
+        say("Visual C++ runtime: present")
+        return
+    say("Visual C++ runtime: not on this Windows; a private copy goes next to setup's Python (no administrator needed)")
+    pip(PINS.get("msvc_runtime", "msvc-runtime==14.44.35112"))
+    venv = Path(sys.prefix); n = 0
+    for f in list(venv.glob("*.dll")) + list((venv / "Scripts").glob("*.dll")):
+        if f.name.lower().startswith(("msvcp140", "vcomp140", "vcruntime140", "concrt140", "vccorlib140", "vcamp140")) and not (base / f.name).exists():
+            shutil.copy2(f, base / f.name); n += 1
+    say(f"  {n} DLLs copied to {base}")
+
+
 def has_nvidia():
     return bool(shutil.which("nvidia-smi")) and subprocess.run(["nvidia-smi", "-L"], capture_output=True).returncode == 0
 
@@ -228,7 +250,7 @@ def stage_config():
     C.BRANDS.mkdir(parents=True, exist_ok=True); C.USER_LIB.mkdir(parents=True, exist_ok=True)
 
 
-STAGES = [("config", stage_config), ("python", stage_python), ("gpu", stage_gpu), ("yunet", stage_yunet), ("ffmpeg", stage_ffmpeg), ("node", stage_node),
+STAGES = [("config", stage_config), ("python", stage_python), ("vcruntime", stage_vcruntime), ("gpu", stage_gpu), ("yunet", stage_yunet), ("ffmpeg", stage_ffmpeg), ("node", stage_node),
           ("chrome", stage_chrome), ("fonts", stage_fonts), ("denoiser", stage_denoiser), ("whisper", stage_whisper)]
 
 

@@ -76,7 +76,9 @@ def main(argv):
     for mod in ("faster_whisper", "cv2", "scipy", "PIL", "resvg_py", "segno", "torch", "df"):
         r = subprocess.run([sys.executable, "-c", f"import {mod}" if mod != "df" else "import sys,types\nb=types.ModuleType('torchaudio.backend');c=types.ModuleType('torchaudio.backend.common');c.AudioMetaData=object;b.common=c\nsys.modules.setdefault('torchaudio.backend',b);sys.modules.setdefault('torchaudio.backend.common',c)\nimport df.enhance"],
                            capture_output=True, text=True, env=C.run_env())
-        row("python " + mod, r.returncode == 0, "" if r.returncode == 0 else r.stderr.strip().splitlines()[-1][:120], SETUP)
+        err = "" if r.returncode == 0 else r.stderr.strip().splitlines()[-1][:120]
+        row("python " + mod, r.returncode == 0, err, "reel-tool setup --only vcruntime   (the Visual C++ runtime this Windows lacks)"
+            if C.IS_WIN and re.search(r"Could not find module|WinError 126|DLL load failed", err) else SETUP)
     if C.IS_APPLE_SILICON:
         r = subprocess.run([sys.executable, "-c", "import mlx_whisper"], capture_output=True, text=True, env=C.run_env())
         row("python mlx_whisper (Apple GPU)", r.returncode == 0 or C.whisper_backend() == "faster",
