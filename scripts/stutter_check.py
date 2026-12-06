@@ -168,36 +168,55 @@ def main(argv):
     J = C.load_json(job / "job.json", {}); cut = C.load_json(job / "cut.json") or {}
     lang = cut.get("lang") or J.get("lang") or "en"
     from autoedit import speech                               # puts the GPU runtime on PATH
-    words_m, check_m = C.config().get("whisper_model", "large-v3"), C.check_model()
+    judge_m, check_m = C.judge_model(), C.check_model()
     whole = "--whole" in argv                                 # the final pass over the whole file, not just the joins
-    with speech.WhisperSession(words_m) as sess, (speech.WhisperSession(check_m) if check_m != words_m else _Same(sess)) as fast:
-        wav = job / ("final16k.wav" if final else "kept16k.wav")
-        if final:
-            C.ff("-i", str(job / "final.mp4"), "-vn", "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", str(wav))
+    wav = job / ("final16k.wav" if final else "kept16k.wav")
+    if final:
+        C.ff("-i", str(job / "final.mp4"), "-vn", "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", str(wav))
+    else:
+        from autoedit import audio as AU
+        parts, cache = [], {}                                 # the raw kept audio, back to back = Reel time
+        for p in cut["pieces"]:
+            a = cache.setdefault(p["file"], AU.load(p["file"]))
+            n = int(round(C.piece_len(p) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
+        x = np.concatenate(parts); del cache
+        with wave.open(str(wav), "w") as w:
+            w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
+    w = wave.open(str(wav)); A = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768; w.close()
+    if final:
+        spans = [(0.0, len(A) / SR)] if whole else join_spans(cut, len(A) / SR)
+    else:
+        spans, o = [], 0.0
+        for p in cut["pieces"]:
+            L = C.piece_len(p); spans.append((o, o + L)); o += L
+    W = (C.load_json(job / "words.json", {}) or {}).get("words", [])
+    known = [(w[0], w[1], norm(w[2])) for w in W]; total = len(A) / SR
+    # 1) the burst passes with the check model; the script settles what it can without any model
+    rep, keep = [], None
+    sess = speech.WhisperSession(check_m).load()
+    P = Pass(sess._model, A, lang, t0=check_m != judge_m)
+    for gap in (0.12, 0.04):
+        for f in flags_in(P, spans, gap, known):
+            f["gap"] = gap
+            if f["type"] == "SHORT?":
+                f["verdict"] = "listen"
+            elif in_script(f, known):
+                f["verdict"] = "false alarm"; f["why"] = "in the script"
+            rep.append(f)
+    todo = [f for f in rep if "verdict" not in f]
+    # 2) the judging model only when a flag needs it, and only after the check model is gone (low-memory computers)
+    if todo:
+        if judge_m == check_m:
+            keep = sess
         else:
-            from autoedit import audio as AU
-            parts, cache = [], {}                             # the raw kept audio, back to back = Reel time
-            for p in cut["pieces"]:
-                a = cache.setdefault(p["file"], AU.load(p["file"]))
-                n = int(round(C.piece_len(p) * SR)); s = int(round(p["a"] * SR)); parts.append(a[s:s + n])
-            x = np.concatenate(parts)
-            with wave.open(str(wav), "w") as w:
-                w.setnchannels(1); w.setsampwidth(2); w.setframerate(SR); w.writeframes((np.clip(x, -1, 1) * 32767).astype(np.int16).tobytes())
-        w = wave.open(str(wav)); A = np.frombuffer(w.readframes(w.getnframes()), np.int16).astype(np.float32) / 32768; w.close()
-        if final:
-            spans = [(0.0, len(A) / SR)] if whole else join_spans(cut, len(A) / SR)
-        else:
-            spans, o = [], 0.0
-            for p in cut["pieces"]:
-                L = C.piece_len(p); spans.append((o, o + L)); o += L
-        Pw = Pass(sess._model, A, lang); P = Pw if fast is sess or check_m == words_m else Pass(fast._model, A, lang, t0=True)
-        rep = []
-        W = (C.load_json(job / "words.json", {}) or {}).get("words", [])
-        known = [(w[0], w[1], norm(w[2])) for w in W]
-        for gap in (0.12, 0.04):
-            for f in flags_in(P, spans, gap, known):
-                f["gap"] = gap; judge(f, Pw, known, len(A) / SR)
-                rep.append(f)
+            sess.close(); del P, sess
+            keep = speech.WhisperSession(judge_m).load()
+        Pw = Pass(keep._model, A, lang)
+        for f in todo:
+            judge(f, Pw, known, total)
+        keep.close()
+    elif sess is not None:
+        sess.close()
     seen, uniq = set(), []                                    # the same flag from both passes counts once
     for f in rep:
         k = (f["type"], round(f["at"]), f.get("key"))
@@ -209,19 +228,7 @@ def main(argv):
         print(f"{f['verdict']:12s} {f['type']:8s} at {f['at']:6.2f} s  cut {f['cut'][0]}-{f['cut'][1]}  heard: {f['heard']}"
               + (f"  votes {f['votes']}/3" if "votes" in f else "") + (f"  ({f['why']})" if f.get("why") else ""))
     print(f"FLAGS: {len(conf)} confirmed, {len(lst)} to listen, {len(uniq) - len(conf) - len(lst)} false alarms ({'final at the joins' if final and not whole else 'final' if final else 'cut'}; "
-          f"bursts heard by Whisper {check_m}, flags judged by {words_m})")
-
-
-class _Same:
-    """the words session reused as the check session (same model)"""
-    def __init__(self, s):
-        self.s = s
-
-    def __enter__(self):
-        return self.s
-
-    def __exit__(self, *a):
-        return False
+          f"bursts heard by Whisper {check_m}, {len(todo)} flag(s) judged by {judge_m})")
 
 
 if __name__ == "__main__":

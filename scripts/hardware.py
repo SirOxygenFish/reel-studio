@@ -19,10 +19,13 @@ VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x1022": "amd", "0x8086": "inte
 
 # What each profile changes (1.6). check_model: the Whisper model for the check passes (wordcheck, stutter bursts, repeats);
 # every flag a smaller model raises is re-heard by the words model (whisper_model) before it counts.
+# judge_model: the model that hears a flag again before it counts, and re-hears the whole cut (wordcheck) and the final
+# (the gate's transcript); None = whisper_model (large-v3). Low computers (8 GB) judge with medium: large-v3 on 4 slow
+# cores made the checks slower than before and took the peak RAM to 5.7 GB. engine_workers: headless browsers per scene.
 PROFILES = {
-    "low":  {"render_workers": 1, "intermediate": "1080", "parallel_checks": 1, "check_model": "small"},
-    "mid":  {"render_workers": 2, "intermediate": "4k", "parallel_checks": 2, "check_model": "small"},
-    "high": {"render_workers": 4, "intermediate": "4k", "parallel_checks": 3, "check_model": "small"},
+    "low":  {"render_workers": 1, "intermediate": "1080", "parallel_checks": 1, "check_model": "small", "judge_model": "medium", "engine_workers": 2},
+    "mid":  {"render_workers": 2, "intermediate": "4k", "parallel_checks": 2, "check_model": "small", "judge_model": None, "engine_workers": 3},
+    "high": {"render_workers": 4, "intermediate": "4k", "parallel_checks": 3, "check_model": "small", "judge_model": None, "engine_workers": 4},
 }
 # seconds per minute of finished Reel, measured by the replay lab (60 s hybrid fixture, 1.5.1 timings; refreshed per release)
 ESTIMATE = {("low", "cpu"): (2250, 2850), ("mid", "cpu"): (1730, 3320), ("high", "cpu"): (1250, 1560), ("high", "gpu"): (800, 1000),

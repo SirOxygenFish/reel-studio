@@ -66,7 +66,7 @@ class EngineClip:
         if not os.path.exists(self.path):
             json.dump(sb, open(base + ".json", "w", encoding="utf-8"), ensure_ascii=False, indent=1)
             print(f"motion: rendering segment {idx} ({self.t0:.2f}-{self.t1:.2f}) ...", flush=True)
-            subprocess.run([C.node(), RENDER, base + ".json", "--out", self.path, "--alpha", "--workers", "4", "--report", base + ".report.json"], check=True, env=C.run_env())
+            subprocess.run([C.node(), RENDER, base + ".json", "--out", self.path, "--alpha", "--workers", str(C.engine_workers()), "--report", base + ".report.json"], check=True, env=C.run_env())
         self.report = base + ".report.json"                    # layout + per-frame circle check (qc.py --report)
         self.proc, self.i, self.cur = None, -1, np.zeros((h, W, 4), np.uint8)
 

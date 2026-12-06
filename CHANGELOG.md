@@ -18,7 +18,7 @@ Faster checks, fewer false alarms, more real stutters found, the same look on ev
 
 ### Hardware profiles
 - **`reel-tool profile`:** cores, RAM, every GPU with its VRAM (Apple Metal, NVIDIA CUDA, AMD and Intel via the registry on Windows and /sys on Linux, ROCm noted), the profile low | mid | high and a time estimate from the replay lab. Doctor prints it. Override: `reel-tool config profile low|mid|high|auto`
-- The profile sets render workers, the intermediate size, the checks at a time and the check model. AMD and Intel GPUs are detected and reported; speech runs on the CPU there until the Vulkan backend (1.7). Nothing assumes CUDA
+- The profile sets render workers, the intermediate size, the checks at a time, the check model, the judging model (medium on low: it judges every flag, re-hears the cut and the final; large-v3 on mid and high) and the browsers per scene (low 2, mid 3, high 4). The judging model is loaded only when a flag needs it, after the check model is gone, so a low computer holds one model at a time. AMD and Intel GPUs are detected and reported; speech runs on the CPU there until the Vulkan backend (1.7). Nothing assumes CUDA
 
 ### Setup
 - **Setup checks its own work:** it ends with `reel-tool doctor --full` (imports, binaries, the browser, a Whisper load, the voice chain, an engine render) and says "finished" only if all pass; otherwise it stops with each failure and its fix and marks those stages to redo

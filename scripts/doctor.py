@@ -98,7 +98,7 @@ def main(argv):
         name, P_, _ = hardware.current(hw)
         print("note ", hardware.describe(hw, name))
         print(f"note  profile {name}: {P_['render_workers']} pieces at a time, {P_['intermediate']} intermediate, {P_['parallel_checks']} checks at a time, "
-              f"Whisper {C.check_model()} for the check passes (every flag judged by {C.config().get('whisper_model', 'large-v3')}) "
+              f"Whisper {C.check_model()} for the check passes, every flag judged by {C.judge_model()}, {P_['engine_workers']} browsers per scene "
               "(reel-tool config profile low|mid|high|auto)")
     except Exception as e:
         print("note  hardware profile: could not detect (" + str(e)[:80] + ")")

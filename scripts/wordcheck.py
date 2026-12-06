@@ -37,7 +37,7 @@ def main(argv):
         o += C.piece_len(p)
     A = kept_audio(job, cut)
     from autoedit import speech
-    with speech.WhisperSession(C.config().get("whisper_model", "large-v3")) as sess:
+    with speech.WhisperSession(C.judge_model()) as sess:
         segs, _ = sess._model.transcribe(A, language=lang, beam_size=5, vad_filter=False, condition_on_previous_text=False)
         heard = W.tokens(" ".join(s.text for s in segs))
         E = [e[0] for e in exp]

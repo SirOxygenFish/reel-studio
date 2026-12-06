@@ -281,7 +281,8 @@ def profile_settings() -> dict:
         import hardware
         return hardware.current()[1]
     except Exception:
-        return {"render_workers": max(1, min(4, (os.cpu_count() or 2) // 2)), "intermediate": "4k", "parallel_checks": 1, "check_model": "small"}
+        return {"render_workers": max(1, min(4, (os.cpu_count() or 2) // 2)), "intermediate": "4k", "parallel_checks": 1, "check_model": "small",
+                "judge_model": None, "engine_workers": 4}
 
 
 def render_workers() -> int:
@@ -295,6 +296,20 @@ def intermediate() -> str:
     """'4k' (2160x3840 lossless, the v2 default) or '1080' (the low profile): config intermediate / RS_INTERMEDIATE, else the profile"""
     v = (os.environ.get("RS_INTERMEDIATE") or str(config().get("intermediate") or "auto")).strip().lower()
     return v if v in ("4k", "1080") else profile_settings()["intermediate"]
+
+
+def judge_model() -> str:
+    """the Whisper model that judges every check flag and re-hears the cut and the final: config judge_model /
+    RS_JUDGE_MODEL, else the profile's (medium on low), else whisper_model (large-v3)"""
+    v = os.environ.get("RS_JUDGE_MODEL") or str(config().get("judge_model") or "auto")
+    if v != "auto":
+        return v
+    return profile_settings().get("judge_model") or config().get("whisper_model", "large-v3")
+
+
+def engine_workers() -> int:
+    """headless browsers per animation render: the profile's (low 2, mid 3, high 4)"""
+    return int(profile_settings().get("engine_workers") or 4)
 
 
 def check_model() -> str:

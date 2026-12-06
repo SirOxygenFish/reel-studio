@@ -93,7 +93,7 @@ def main(argv):
     db = 20 * np.log10(np.sqrt((x[:n].reshape(-1, 160).astype(np.float64) ** 2).mean(1)) + 1e-9)
     script = [norm(w[2]) for w in (C.load_json(job / "words.json", {}) or {}).get("words", []) if norm(w[2])]
     allhits, bad, said = [], 0, {}
-    words_m, check_m = C.config().get("whisper_model", "large-v3"), C.check_model()
+    words_m, check_m = C.judge_model(), C.check_model()
     with speech.WhisperSession(check_m) as sess:
         for gap in gaps:
             heard = hear(sess, x, db, gap, lang); said[gap] = " ".join(h[1] for h in heard)

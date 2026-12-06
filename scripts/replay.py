@@ -242,8 +242,12 @@ def join_clicks(f, joins, sr=48000) -> list:
 
 
 def _model(job):
-    """the Whisper model the replay in this job's project used"""
-    return C.merged(C.config(), C.load_json(Path(job).parent.parent / "reel-studio.json", {}) or {}).get("whisper_model")
+    """the Whisper model that made this replay's final transcript (the judge model of its profile)"""
+    cfg = C.merged(C.config(), C.load_json(Path(job).parent.parent / "reel-studio.json", {}) or {})
+    if cfg.get("judge_model") not in (None, "auto"):
+        return cfg["judge_model"]
+    import hardware
+    return (hardware.PROFILES.get(cfg.get("profile")) or {}).get("judge_model") or cfg.get("whisper_model")
 
 
 def _words(t):

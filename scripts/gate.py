@@ -307,7 +307,7 @@ def check_text(G, job):
     exp = C.load_json("words.json")["words"]; expected = " ".join(w[2] for w in exp)
     lang = (C.load_json("cut.json", {}) or {}).get("lang", "en")
     from autoedit import audio as AU
-    with speech.WhisperSession(C.config().get("whisper_model", "large-v3")) as sess:
+    with speech.WhisperSession(C.judge_model()) as sess:
         a = AU.load("final.mp4")
         segs, _ = sess._model.transcribe(a, language=lang, beam_size=5, vad_filter=True, word_timestamps=False, condition_on_previous_text=False)
         heard = " ".join(s.text.strip() for s in segs)
