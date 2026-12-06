@@ -220,15 +220,28 @@ HINT = "(no account needed: a Hugging Face warning about HF_TOKEN is harmless)"
 
 
 def stage_whisper():
-    model = C.config().get("whisper_model", "large-v3")
+    """the words model plus this profile's check and judge models (small; medium on low), so no check downloads one
+    in the middle of an edit (the 1.6.0 lab: 21 min for medium inside the first wordcheck on a slow line)"""
+    models = speech_models()
     from huggingface_hub import snapshot_download
     if C.IS_APPLE_SILICON and (C.config().get("whisper_backend") or "auto") in ("auto", "mlx"):
-        say(f"Speech model Whisper {model} for the Apple GPU (MLX, about 3 GB, once) " + HINT)
+        say(f"Speech models Whisper {', '.join(models)} for the Apple GPU (MLX, about {_gb(models)} GB, once) " + HINT)
         pip(PINS["mlx_whisper"])
-        snapshot_download(C.mlx_repo(model))
+        for m in models:
+            snapshot_download(C.mlx_repo(m))
         return
-    say(f"Speech model Whisper {model} (about 3 GB, once) " + HINT)
-    snapshot_download(f"Systran/faster-whisper-{model}", allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
+    say(f"Speech models Whisper {', '.join(models)} (about {_gb(models)} GB, once) " + HINT)
+    for m in models:
+        snapshot_download(f"Systran/faster-whisper-{m}", allow_patterns=["config.json", "preprocessor_config.json", "model.bin", "tokenizer.json", "vocabulary.*"])
+
+
+def speech_models():
+    return list(dict.fromkeys([C.config().get("whisper_model", "large-v3"), C.check_model(), C.judge_model()]))
+
+
+def _gb(models):
+    size = {"large-v3": 3.0, "large-v2": 3.0, "medium": 1.5, "small": 0.5, "base": 0.15, "tiny": 0.08}
+    return f"{sum(size.get(m, 1.5) for m in models):g}"
 
 
 def stage_config():
@@ -245,8 +258,8 @@ STAGES = [("config", stage_config), ("python", stage_python), ("vcruntime", stag
 def main():
     argv = sys.argv[1:]; only = argv[argv.index("--only") + 1] if "--only" in argv else None
     ENV.mkdir(parents=True, exist_ok=True); s = state()
-    if "whisper" in s and not C.whisper_ready():            # older installs kept the model in ~/.cache: fetch it into the data dir
-        s.pop("whisper")
+    if "whisper" in s and not all(C.whisper_ready(m) for m in speech_models()):   # older installs kept the model in ~/.cache, or
+        s.pop("whisper")                                                          # lack the check/judge models (1.6): fetch them
     if "python" in s:                                         # a package added in a later version (segno: the phone QR code)
         try:
             import segno  # noqa: F401
