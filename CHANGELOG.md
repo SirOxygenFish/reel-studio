@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.6.0 (unreleased)
+## 1.6.0 (2026-12-07)
 
 Faster checks, fewer false alarms, more real stutters found, the same look on every OS, and hardware profiles.
 
@@ -10,7 +10,7 @@ Faster checks, fewer false alarms, more real stutters found, the same look on ev
 - Burst transcriptions shared by both stutter passes; no temperature fallback on 0.2 s fragments; a Whisper hallucination loop (more than 5 words a second) is dropped before the repeat search
 - **`reel-tool cutchecks <job> [--fix]`:** wordcheck, stutter, joins, clicks and gaze side by side, as many at once as the profile allows
 - **1080p intermediate on the low profile** (`reel-tool config intermediate 4k|1080`); mid and high keep the 4K lossless base
-- **The stutter check keeps within a time budget on the low profile** (`check_budget`, 25 s per second of audio, at least 10 min; `reel-tool config check_budget N`, 0 = none): it measures its own speed as it goes, runs the coarse pass first, then the fine pass, then the judging, and whatever it had no time for becomes "listen" (UNCHECKED stretches, flags not judged), a review in the gate instead of a check that never finishes. Healthy low computers never reach it; a starved one (the 1.6.0 lab: Windows on 1.6 slow cores while Defender and Windows Update ran) needed over an hour. `reel-tool replay` caps a stutter pass at 30 min only when a large model judges its flags on a computer without a GPU
+- **The stutter check keeps within a time budget on the low profile** (`check_budget`, 25 s per second of audio, at least 10 min; `reel-tool config check_budget N`, 0 = none): it measures its own speed as it goes, runs the coarse pass first, then the fine pass, then the judging, and whatever it had no time for becomes "listen" (UNCHECKED stretches, flags not judged), a review in the gate instead of a check that never finishes. Healthy low computers never reach it; a starved one (the 1.6.0 lab: Windows on 4 cores capped at 40 % while Defender and Windows Update ran) needed over an hour. `reel-tool replay` gives a low-profile stutter pass twice its budget plus 10 min, and caps it at 30 min only when a large model judges its flags on a computer without a GPU
 - Tried and dropped: packing many bursts into one Whisper window (10x faster, but Whisper then "corrects" the very fragments that show a restart)
 
 ### Stutter judgement (recall)
