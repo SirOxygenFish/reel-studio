@@ -10,6 +10,7 @@ Faster checks, fewer false alarms, more real stutters found, the same look on ev
 - Burst transcriptions shared by both stutter passes; no temperature fallback on 0.2 s fragments; a Whisper hallucination loop (more than 5 words a second) is dropped before the repeat search
 - **`reel-tool cutchecks <job> [--fix]`:** wordcheck, stutter, joins, clicks and gaze side by side, as many at once as the profile allows
 - **1080p intermediate on the low profile** (`reel-tool config intermediate 4k|1080`); mid and high keep the 4K lossless base
+- **The stutter check keeps within a time budget on the low profile** (`check_budget`, 25 s per second of audio, at least 10 min; `reel-tool config check_budget N`, 0 = none): it measures its own speed as it goes, runs the coarse pass first, then the fine pass, then the judging, and whatever it had no time for becomes "listen" (UNCHECKED stretches, flags not judged), a review in the gate instead of a check that never finishes. Healthy low computers never reach it; a starved one (the 1.6.0 lab: Windows on 1.6 slow cores while Defender and Windows Update ran) needed over an hour. `reel-tool replay` caps a stutter pass at 30 min only when a large model judges its flags on a computer without a GPU
 - Tried and dropped: packing many bursts into one Whisper window (10x faster, but Whisper then "corrects" the very fragments that show a restart)
 
 ### Stutter judgement (recall)
@@ -22,6 +23,10 @@ Faster checks, fewer false alarms, more real stutters found, the same look on ev
 
 ### Setup
 - **Setup checks its own work:** it ends with `reel-tool doctor --full` (imports, binaries, the browser, a Whisper load, the voice chain, an engine render) and says "finished" only if all pass; otherwise it stops with each failure and its fix and marks those stages to redo
+- **Setup fetches the profile's check and judging models** with the words model (low: large-v3, small, medium; mid/high: large-v3, small), so no check downloads one in the middle of an edit; an install that lacks one fetches it on the next `reel-tool setup`
+
+### Fixes
+- **The voice chain never stops a render:** every denoiser try (DeepFilterNet, then RNNoise, then afftdn, then none) writes its own file and is checked (length, finite, not silent) before it is used, so a timed-out DeepFilterNet's half-written file can no longer pass as the fallback's output; DeepFilterNet waits 8x the voice's length (4 to 15 min) instead of always 15 min; a de-esser with no 5 kHz band to measure leaves the voice as is (it crashed a render on a starved low-end Windows)
 
 ### Look
 - **Inter (subtitles, title, stickers) and Noto Sans Symbols 2 ship with the plugin** and are used on every OS: a Reel looks the same on Windows, Linux and macOS (Windows used Segoe UI Black). A brand that names a Segoe UI weight keeps it on Windows. The recipe records the font files' sha256

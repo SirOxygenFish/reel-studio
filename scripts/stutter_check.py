@@ -11,10 +11,13 @@ twice. Confirmed flags carry a suggested cut in Reel seconds (reel-tool recut <j
 
 Flags: RESTART (B starts like A), DOUBLE (A's last word = B's first), WORDREP (word repeated or word prefix repeated inside a
 burst, within 1 s), SHORT? (an unclear burst under 0.6 s in the first 1.5 s of a piece, followed by a pause).
+Low profile (check_budget, or config check_budget = seconds per second of audio, 0 = none): the check measures its own speed
+as it goes and keeps within the budget: the coarse pass first, then the fine pass, then the judging; a stretch it had no
+time for is an UNCHECKED "listen" (a review in the gate), never a check that does not finish.
 With --final the same passes run on the audio of final.mp4 (must also be 0).
 Writes stutter_report.json.
 """
-import re, sys, wave
+import re, sys, time, wave
 from difflib import SequenceMatcher
 import numpy as np
 
@@ -43,6 +46,15 @@ def same_start(a, b):
 class Pass:
     def __init__(self, model, A, lang, t0=False):
         self.m, self.A, self.lang, self.t0, self.cache = model, A, lang, t0, {}
+        self.calls, self.call_s = 0, 0.0                       # measured speed: transcriptions and their seconds
+
+    def estimate(self, s0, s1, gap):
+        """seconds the bursts of this stretch not heard yet would take at the speed measured so far"""
+        if not self.calls:
+            return 0.0
+        step = 0.02 if gap < 0.1 else 0.05
+        new = [b for b in self.bursts(s0, s1, gap, step) if (round(b[0], 2), round(b[1], 2)) not in self.cache]
+        return len(new) * self.call_s / self.calls
 
     def bursts(self, s0, s1, gap, step, thr=-40):
         A, st = self.A, int(step * SR)
@@ -63,10 +75,11 @@ class Pass:
         which on a 0.2 s fragment can try 6 decodes and changes nothing about which bursts start alike"""
         key = (round(b0, 2), round(b1, 2))
         if key not in self.cache:
-            A = self.A; kw = {"temperature": 0.0} if self.t0 else {}
+            A = self.A; kw = {"temperature": 0.0} if self.t0 else {}; t = time.time()
             segs, _ = self.m.transcribe(A[int(max(0, b0 - pad) * SR):int((b1 + pad) * SR)], language=self.lang, beam_size=5,
                                         vad_filter=False, condition_on_previous_text=False, word_timestamps=True, **kw)
             self.cache[key] = [(x.start + b0 - pad, x.end + b0 - pad, norm(x.word)) for s in segs for x in s.words if norm(x.word)]
+            self.calls += 1; self.call_s += time.time() - t
         return self.cache[key]
 
     def vote(self, a, b, needle):
@@ -163,7 +176,25 @@ def join_spans(cut, total, pad=1.5):
     return out or [(0.0, total)]
 
 
+def budget_s(spans):
+    """seconds this check may take on this computer (the low profile's check_budget x the audio, at least 10 min), or None"""
+    per = C.config().get("check_budget")
+    if per in (None, "", "auto"):
+        per = C.profile_settings().get("check_budget")
+    try:
+        per = float(per or 0)
+    except (TypeError, ValueError):
+        per = 0.0
+    return max(600.0, per * sum(b - a for a, b in spans)) if per > 0 else None
+
+
+def unchecked(gap, a, b, why):
+    return {"type": "UNCHECKED", "at": round(a, 2), "cut": [round(a, 2), round(b, 2)], "key": f"gap {gap}", "verdict": "listen",
+            "heard": f"{'coarse' if gap > 0.1 else 'fine'} pass ({gap} s) not run here", "why": why}
+
+
 def main(argv):
+    t_start = time.time()
     job = C.job_dir(argv[0]); final = "--final" in argv
     J = C.load_json(job / "job.json", {}); cut = C.load_json(job / "cut.json") or {}
     lang = cut.get("lang") or J.get("lang") or "en"
@@ -192,18 +223,27 @@ def main(argv):
     W = (C.load_json(job / "words.json", {}) or {}).get("words", [])
     known = [(w[0], w[1], norm(w[2])) for w in W]; total = len(A) / SR
     # 1) the burst passes with the check model; the script settles what it can without any model
-    rep, keep = [], None
+    budget = budget_s(spans); end = t_start + budget if budget else None
+    late = f"no time for it on this computer within the check budget ({budget:.0f} s): listen" if budget else ""
+    rep, keep, judged = [], None, 0
     sess = speech.WhisperSession(check_m).load()
     P = Pass(sess._model, A, lang, t0=check_m != judge_m)
     for gap in (0.12, 0.04):
-        for f in flags_in(P, spans, gap, known):
-            f["gap"] = gap
-            if f["type"] == "SHORT?":
-                f["verdict"] = "listen"
-            elif in_script(f, known):
-                f["verdict"] = "false alarm"; f["why"] = "in the script"
-            rep.append(f)
+        for c0, c1 in spans:                                  # 3/4 of the budget for the passes, the rest for the judging
+            if end and time.time() + P.estimate(c0, c1, gap) > t_start + 0.75 * budget:
+                rep.append(unchecked(gap, c0, c1, late)); continue
+            for f in flags_in(P, [(c0, c1)], gap, known):
+                f["gap"] = gap
+                if f["type"] == "SHORT?":
+                    f["verdict"] = "listen"
+                elif in_script(f, known):
+                    f["verdict"] = "false alarm"; f["why"] = "in the script"
+                rep.append(f)
     todo = [f for f in rep if "verdict" not in f]
+    if end and todo and time.time() > end:                    # no time left even to load the judging model
+        for f in todo:
+            f["verdict"] = "listen"; f["why"] = "not judged: " + late
+        todo = []
     # 2) the judging model only when a flag needs it, and only after the check model is gone (low-memory computers)
     if todo:
         if judge_m == check_m:
@@ -213,7 +253,9 @@ def main(argv):
             keep = speech.WhisperSession(judge_m).load()
         Pw = Pass(keep._model, A, lang)
         for f in todo:
-            judge(f, Pw, known, total)
+            if end and time.time() > end:
+                f["verdict"] = "listen"; f["why"] = "not judged: " + late; continue
+            judge(f, Pw, known, total); judged += 1
         keep.close()
     elif sess is not None:
         sess.close()
@@ -223,12 +265,18 @@ def main(argv):
         if k not in seen:
             seen.add(k); uniq.append(f)
     conf = [f for f in uniq if f["verdict"] == "CONFIRMED"]; lst = [f for f in uniq if f["verdict"] == "listen"]
-    C.save_json(job / ("stutter_final.json" if final else "stutter_report.json"), {"confirmed": conf, "listen": lst, "all": uniq})
+    unc = [f for f in uniq if f["type"] == "UNCHECKED"]
+    late_j = [f for f in uniq if f.get("why", "").startswith("not judged")]
+    C.save_json(job / ("stutter_final.json" if final else "stutter_report.json"),
+                {"confirmed": conf, "listen": lst, "all": uniq, "unchecked": len(unc), "not_judged": len(late_j),
+                 "budget_s": budget, "seconds": round(time.time() - t_start, 1)})
     for f in uniq:
         print(f"{f['verdict']:12s} {f['type']:8s} at {f['at']:6.2f} s  cut {f['cut'][0]}-{f['cut'][1]}  heard: {f['heard']}"
               + (f"  votes {f['votes']}/3" if "votes" in f else "") + (f"  ({f['why']})" if f.get("why") else ""))
     print(f"FLAGS: {len(conf)} confirmed, {len(lst)} to listen, {len(uniq) - len(conf) - len(lst)} false alarms ({'final at the joins' if final and not whole else 'final' if final else 'cut'}; "
-          f"bursts heard by Whisper {check_m}, {len(todo)} flag(s) judged by {judge_m})")
+          f"bursts heard by Whisper {check_m}, {judged} flag(s) judged by {judge_m})"
+          + (f"; over the check budget ({budget:.0f} s): {len(unc)} stretch(es) unchecked, {len(late_j)} flag(s) not judged, all to listen"
+             if unc or late_j else ""))
 
 
 if __name__ == "__main__":

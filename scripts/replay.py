@@ -15,9 +15,10 @@ Nothing touches the user's own config, brands, ledgers or library (RS_PROJECT an
 The eye / mouth / visual reviews come from the recipe (the picture itself is checked by --compare).
 
 Profiles: the hardware profiles of `reel-tool profile` (render workers, the 1080p intermediate on low, the Whisper check
-model), forced instead of detected. The words model (the recipe's whisper_model) judges every flag on every profile. On a computer without a GPU, a
-large model's stutter pass is capped at 30 min (--stage-cap stutter=SECONDS) and then runs again with Whisper medium; the
-cap is listed under "findings" in timings.json.
+model, the judging model, the check budget), forced instead of detected. On a computer without a GPU, a stutter pass whose
+flags a large model judges is capped at 30 min (--stage-cap stutter=SECONDS) and then runs again with Whisper medium; on low
+the stutter check keeps within its own budget (hardware.py check_budget) and the cap only catches a hang. A cap is listed
+under "findings" in timings.json.
 
 Writes timings.json in the replay folder: seconds and peak RAM (the whole process tree) of every stage, the hardware, and the
 compare result. --save-golden copies final.mp4 to GOLDEN.mp4 with GOLDEN.json beside it (length, pieces, loudness, gate rows,
@@ -364,14 +365,22 @@ def main(argv):
     (out / "_brands").mkdir(exist_ok=True)
     print(f"replay of {R.get('job_name')} in {out} (profile {profile}: {PROFILES[profile] or 'the recipe settings'})")
     py = sys.executable; skit = (R.get("job") or {}).get("skit")
-    model = C.load_json(out / "reel-studio.json", {}).get("whisper_model") or "large-v3"
+    RS = C.load_json(out / "reel-studio.json", {}) or {}
+    model = RS.get("whisper_model") or "large-v3"
+    PS = __import__("hardware").PROFILES[profile]
+    judge = str(RS.get("judge_model") or "auto")
+    judge = (PS.get("judge_model") or model) if judge == "auto" else judge
     cpu_only = T["hardware"].get("whisper") != "mlx" and not T["hardware"].get("gpu")
     caps = {}                                                    # --stage-cap stutter=1800 (seconds); by default the stutter
-    for x in [a for i, a in enumerate(argv) if i and argv[i - 1] == "--stage-cap"]:   # pass with a large model on CPU only
-        k, v = x.split("="); caps[k] = float(v)
-    if cpu_only and model.startswith("large") and "stutter" not in caps:
-        caps["stutter"] = 1800.0
-    T["whisper_model"] = model; T["cpu_only"] = cpu_only; T["caps"] = caps
+    for x in [a for i, a in enumerate(argv) if i and argv[i - 1] == "--stage-cap"]:   # pass on CPU only, when its flags are
+        k, v = x.split("="); caps[k] = float(v)                                       # judged by a large model
+    if cpu_only and "stutter" not in caps:
+        if PS.get("check_budget"):                               # low: the check keeps its own budget; this only catches a hang
+            kept = sum(C.piece_len(p) for p in (C.load_json(job / "cut.json", {}) or {}).get("pieces", []))
+            caps["stutter"] = float(round(2 * max(600.0, PS["check_budget"] * kept) + 600))
+        elif judge.startswith("large"):
+            caps["stutter"] = 1800.0
+    T["whisper_model"] = model; T["judge_model"] = judge; T["cpu_only"] = cpu_only; T["caps"] = caps
     args = {"subs": ["--same-title"], "repeats": []}
     failed = None
     par = int(C.merged(C.load_json(out / "reel-studio.json", {}), {}).get("parallel_checks") or 0) or \

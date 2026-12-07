@@ -217,12 +217,14 @@ def main(argv):
     # speech: stutter passes on the cut and on the final, repeated phrases, coverage
     rep = C.load_json("stutter_report.json")
     stale = rep is not None and Path("cut.json").stat().st_mtime > Path("stutter_report.json").stat().st_mtime + 1
-    G.add("stutter passes on the cut", rep is not None and not rep["confirmed"] and not stale, "not run" if rep is None else "older than the last recut" if stale else f"{len(rep['confirmed'])} confirmed, {len(rep['listen'])} to listen",
+    late = lambda r_: (f" (review: {r_.get('unchecked', 0)} stretch(es) unchecked, {r_.get('not_judged', 0)} flag(s) not judged "
+                       f"within the check budget on this computer)" if r_.get("unchecked") or r_.get("not_judged") else "")
+    G.add("stutter passes on the cut", rep is not None and not rep["confirmed"] and not stale, "not run" if rep is None else "older than the last recut" if stale else f"{len(rep['confirmed'])} confirmed, {len(rep['listen'])} to listen" + late(rep),
           f"reel-tool stutter {job.name}, then cut each confirmed flag with recut --drop")
     rc = subprocess.run([sys.executable, str(Path(__file__).parent / "stutter_check.py"), str(job), "--final"], capture_output=True, text=True, encoding="utf-8",
                         errors="replace", env=C.run_env())
     fin = C.load_json("stutter_final.json")
-    G.add("stutter passes on the final", fin is not None and not fin["confirmed"], "failed to run: " + rc.stderr[-200:] if fin is None else f"{len(fin['confirmed'])} confirmed",
+    G.add("stutter passes on the final", fin is not None and not fin["confirmed"], "failed to run: " + rc.stderr[-200:] if fin is None else f"{len(fin['confirmed'])} confirmed" + late(fin),
           "see stutter_final.json (times are final.mp4 seconds)")
     # 1.6: a flag both parts of which the words model hears alone, but the whole-stretch vote does not, is "listen":
     # Whisper smooths a real repeat away in context, so it is never waved through unseen; it needs a recorded review

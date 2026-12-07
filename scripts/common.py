@@ -282,7 +282,7 @@ def profile_settings() -> dict:
         return hardware.current()[1]
     except Exception:
         return {"render_workers": max(1, min(4, (os.cpu_count() or 2) // 2)), "intermediate": "4k", "parallel_checks": 1, "check_model": "small",
-                "judge_model": None, "engine_workers": 4}
+                "judge_model": None, "engine_workers": 4, "check_budget": None}
 
 
 def render_workers() -> int:

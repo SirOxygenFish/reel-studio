@@ -22,10 +22,17 @@ VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x1022": "amd", "0x8086": "inte
 # judge_model: the model that hears a flag again before it counts, and re-hears the whole cut (wordcheck) and the final
 # (the gate's transcript); None = whisper_model (large-v3). Low computers (8 GB) judge with medium: large-v3 on 4 slow
 # cores made the checks slower than before and took the peak RAM to 5.7 GB. engine_workers: headless browsers per scene.
+# check_budget: seconds the stutter check may spend per second of audio (low only; at least 10 min). A starved low computer
+# (the 1.6.0 lab: Windows on 1.6 slow cores while Defender and Windows Update ran) needed over an hour; within the budget
+# the coarse pass comes first, then the fine pass, then the judging, and whatever is left becomes "listen" (a review in
+# the gate) instead of the check never finishing. Healthy low runs (Ubuntu 10 s/s, Windows 17 s/s) never reach it.
 PROFILES = {
-    "low":  {"render_workers": 1, "intermediate": "1080", "parallel_checks": 1, "check_model": "small", "judge_model": "medium", "engine_workers": 2},
-    "mid":  {"render_workers": 2, "intermediate": "4k", "parallel_checks": 2, "check_model": "small", "judge_model": None, "engine_workers": 3},
-    "high": {"render_workers": 4, "intermediate": "4k", "parallel_checks": 3, "check_model": "small", "judge_model": None, "engine_workers": 4},
+    "low":  {"render_workers": 1, "intermediate": "1080", "parallel_checks": 1, "check_model": "small", "judge_model": "medium", "engine_workers": 2,
+             "check_budget": 25},
+    "mid":  {"render_workers": 2, "intermediate": "4k", "parallel_checks": 2, "check_model": "small", "judge_model": None, "engine_workers": 3,
+             "check_budget": None},
+    "high": {"render_workers": 4, "intermediate": "4k", "parallel_checks": 3, "check_model": "small", "judge_model": None, "engine_workers": 4,
+             "check_budget": None},
 }
 # seconds per minute of finished Reel, measured by the replay lab (60 s hybrid fixture, 1.5.1 timings; refreshed per release)
 ESTIMATE = {("low", "cpu"): (2250, 2850), ("mid", "cpu"): (1730, 3320), ("high", "cpu"): (1250, 1560), ("high", "gpu"): (800, 1000),

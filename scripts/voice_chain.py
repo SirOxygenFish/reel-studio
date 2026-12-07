@@ -1,7 +1,8 @@
 """Voice clean-up chain for Reels. Runs on the VOICE ONLY (the concatenated speech of the cut), never twice on the same audio.
   1. highpass 80 Hz
   2. denoise / room-tail reduction: DeepFilterNet3 (attenuation limit 16 dB; 10 dB for mics that already gate or denoise)
-     -> fallback arnndn (RNNoise model bd.rnnn, mix 0.8) -> fallback afftdn. A Reel never blocks on this step.
+     -> fallback arnndn (RNNoise model bd.rnnn, mix 0.8) -> fallback afftdn -> none. A Reel never blocks on this step:
+     each try writes its own file and is checked (length, finite, not silent) before it is used.
   3. EQ: -3 dB @ 300 Hz (mud), +4.5 dB @ 3.5 kHz (presence), +2.5 dB @ 9 kHz (air)
   4. compressor: +4 dB, threshold 0.08 (-22 dBFS), ratio 3, attack 5 ms, release 250 ms, knee 4
   5. split-band de-esser (5 kHz band, +6 dB over its speech baseline, 3:1, max -8 dB)
@@ -61,30 +62,69 @@ def room_floor(path):
     return float(np.percentile(10 * np.log10((f ** 2).mean(1) + 1e-12), 5))
 
 
+def usable(path, n_src, sr_src):
+    """'' if the file is a whole, finite, non-silent copy of the source's length, else why not"""
+    try:
+        sr, x = wavfile.read(path)
+    except Exception as e:
+        return f"unreadable ({type(e).__name__})"
+    x = np.asarray(x, np.float64).reshape(len(x), -1)[:, 0] if len(x) else np.zeros(0)
+    if sr != sr_src or abs(len(x) - n_src) > max(sr // 10, n_src // 100):
+        return f"{len(x) / max(sr, 1):.2f} s at {sr} Hz, the source is {n_src / sr_src:.2f} s at {sr_src} Hz"
+    if not np.isfinite(x).all():
+        return "not finite"
+    if not len(x) or np.abs(x).max() < 1e-6:
+        return "silent"
+    return ""
+
+
+def df_timeout(n_src, sr_src):
+    """DeepFilterNet normally needs a fraction of the voice's length (Mac: 20 s of voice, the whole chain 3 s), but a
+    starved computer can stall it for many minutes (the 1.6.0 lab: the 11 s sample timed out after 900 s on Windows with
+    1.6 slow cores while Defender and Windows Update ran). 8x the length, 4 to 15 min, then the fallbacks."""
+    return int(min(900, max(240, 8 * n_src / sr_src)))
+
+
 def denoise(src, dst, mode, lim, tmp):
+    """the first denoiser whose output is usable goes to dst; every try has its own file, so a killed or half-written try
+    (DeepFilterNet timed out and its file still locked or cut short) can never be taken for the next one's output"""
+    sr0, x0 = wavfile.read(src); n0 = len(x0); del x0
+    tries = []
     if mode == "df":
         if DF_MODEL.is_dir():
-            script = os.path.join(tmp, "df_run.py"); open(script, "w").write(DF_SNIPPET)
-            try:
-                r = subprocess.run([sys.executable, script, src, dst, str(DF_MODEL), str(lim)], capture_output=True, text=True, timeout=900)
-                if r.returncode == 0 and os.path.exists(dst):
-                    return f"DeepFilterNet3 (atten_lim {lim} dB)"
-                print("DeepFilterNet failed, falling back:", r.stderr.strip().splitlines()[-1:] or r.returncode)
-            except subprocess.TimeoutExpired:
-                print("DeepFilterNet timed out, falling back")
+            tries.append("df")
         else:
             print("DeepFilterNet model missing - falling back (run /reel-setup)")
-        mode = "rnn"
-    if mode == "rnn":
-        if RNN_MODEL.exists():
+    if mode in ("df", "rnn") and RNN_MODEL.exists():
+        tries.append("rnn")
+    if mode in ("df", "rnn", "fft"):
+        tries.append("fft")
+    for t in tries:
+        out = os.path.join(tmp, f"dn_{t}.wav")
+        if t == "df":
+            script = os.path.join(tmp, "df_run.py"); open(script, "w").write(DF_SNIPPET)
+            lim_s = df_timeout(n0, sr0)
+            try:
+                r = subprocess.run([sys.executable, script, src, out, str(DF_MODEL), str(lim)], capture_output=True, text=True, timeout=lim_s)
+                if r.returncode != 0:
+                    print("DeepFilterNet failed, falling back:", r.stderr.strip().splitlines()[-1:] or r.returncode); continue
+            except subprocess.TimeoutExpired:
+                print(f"DeepFilterNet timed out after {lim_s} s, falling back"); continue
+            name = f"DeepFilterNet3 (atten_lim {lim} dB)"
+        elif t == "rnn":
             m = str(RNN_MODEL).replace("\\", "/").replace(":", "\\:")
-            if ff("-i", src, "-af", f"arnndn=m='{m}':mix=0.8", "-c:a", "pcm_f32le", dst).returncode == 0:
-                return "arnndn (bd.rnnn, mix 0.8) - FALLBACK"
-        mode = "fft"
-    if mode == "fft":
-        ff("-i", src, "-af", "afftdn=nr=10:nf=-50:tn=1", "-c:a", "pcm_f32le", dst, check=False)
-        if os.path.exists(dst):
-            return "afftdn (nr 10) - LAST FALLBACK"
+            r = ff("-i", src, "-af", f"arnndn=m='{m}':mix=0.8", "-c:a", "pcm_f32le", out)
+            name = "arnndn (bd.rnnn, mix 0.8) - FALLBACK"
+        else:
+            r = ff("-i", src, "-af", "afftdn=nr=10:nf=-50:tn=1", "-c:a", "pcm_f32le", out)
+            name = "afftdn (nr 10) - LAST FALLBACK"
+        if t != "df" and r.returncode != 0:
+            print(f"{name.split(' ')[0]} failed (ffmpeg {r.returncode}), falling back"); continue
+        why = usable(out, n0, sr0)
+        if why:
+            print(f"{name.split(' ')[0]} gave an unusable file ({why}), falling back"); continue
+        shutil.copy(out, dst)
+        return name
     shutil.copy(src, dst)
     return "none"
 
@@ -94,6 +134,9 @@ def deess(src, dst, over=6.0, ratio=3.0, maxcut=8.0):
     hf = sosfiltfilt(butter(4, 5000, btype="high", fs=sr, output="sos"), x); lo = x - hf          # exact split
     w = int(0.005 * sr); env = np.sqrt(np.convolve(hf ** 2, np.ones(w) / w, mode="same")) + 1e-9
     edb = 20 * np.log10(env); act = edb > np.percentile(edb, 50)
+    if act.sum() < sr // 100 or np.ptp(edb) < 1.0:            # (nearly) no sibilance band to measure: nothing to de-ess
+        print("de-esser: no 5 kHz band activity, left as is")
+        shutil.copy(src, dst); return
     thr = np.percentile(edb[act], 75) + over
     red = np.clip((edb - thr) * (1 - 1 / ratio), 0, maxcut)
     a, r = np.exp(-1 / (0.001 * sr)), np.exp(-1 / (0.040 * sr)); g = np.empty_like(red); s = 0.0
@@ -112,7 +155,10 @@ def run(src, out, atten="auto", ring=None, mode="df", preset=None):
         lim = P["atten"] if P and str(atten) == "auto" else (10 if floor < GATED_FLOOR_DB else 16) if str(atten) == "auto" else int(atten)
         used = denoise(p("hp.wav"), p("dn.wav"), mode, lim, tmp)
         ff("-i", p("dn.wav"), "-af", f"{P.get('eq', EQ)},{COMP}", "-c:a", "pcm_f32le", p("eq.wav"))
-        deess(p("eq.wav"), p("ds.wav"))
+        try:
+            deess(p("eq.wav"), p("ds.wav"))
+        except Exception as e:                            # never let the de-esser stop a render
+            print(f"de-esser failed ({type(e).__name__}: {e}), left as is"); shutil.copy(p("eq.wav"), p("ds.wav"))
         cur = p("ds.wav")
         if ring:                                          # skit pre-roll ring: ~5 dB under the finished voice
             vi = float(loud(cur)["input_i"])
